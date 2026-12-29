@@ -1,0 +1,10 @@
+{
+  "name": "과자 재고",
+  "short_name": "과자재고",
+  "lang": "ko",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#14532d",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
