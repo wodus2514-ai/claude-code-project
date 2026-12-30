@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="과자재고">
+<title>과자 재고</title>
+<link rel="icon" href="data:image/png;base64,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">
+<style>
+:root{--bg:#f6f5f0;--card:#fff;--ink:#1c1917;--sub:#57534e;--line:#d6d3d1;--main:#14532d;--warn:#b45309;--bad:#b91c1c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--main);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+h1{margin:0;font-size:20px}
+h2{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}
+main{padding:16px 16px calc(96px + env(safe-area-inset-bottom));max-width:640px;margin:auto}
+p{margin:0 0 8px}
+.hint{color:var(--sub);font-size:15px}
+.warn{color:var(--warn);font-weight:600}
+.bad{color:var(--bad);font-weight:600}
+.center{text-align:center}
+button,input,.btn{font:inherit;min-height:48px;border-radius:10px;touch-action:manipulation}
+.btn{display:block;width:100%;padding:11px 14px;border:1px solid var(--line);background:#fff;color:var(--ink);text-align:center;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--main);border-color:var(--main);color:#fff}
+.btn.big{padding:20px;font-size:20px;margin-bottom:12px}
+.btn.danger{color:var(--bad)}
+.btn:disabled{opacity:.45}
+.btn:focus-within,button:focus-visible,input:focus-visible{outline:3px solid #65a30d;outline-offset:1px}
+label.btn input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1;min-width:0}
+.field{margin-bottom:16px}
+.field>label{display:block;font-weight:600;margin-bottom:4px}
+input[type=text],input[type=number],input[type=date],input[type=search]{width:100%;padding:10px 12px;border:1px solid #a8a29e;background:#fff;color:var(--ink)}
+.field .btn,.field>p{margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{border:1px solid var(--main);background:#fff;color:var(--main);padding:6px 14px;overflow-wrap:anywhere}
+.photo{display:block;width:100%;max-height:300px;object-fit:contain;background:#e7e5e4;border-radius:10px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.qty{display:flex;gap:6px;align-items:center;margin-top:8px}
+.qty button{width:56px;flex:none;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:24px;line-height:1}
+.qty input{text-align:center;font-weight:700;width:84px;flex:none}
+.batch{border-top:1px solid var(--line);padding:12px 0}
+.batch .qty .btn{width:auto;margin-left:auto;font-size:16px}
+.detail{margin-top:12px}
+.search{margin-bottom:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+#tabs{position:fixed;inset:auto 0 0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--sub);font-weight:600;font-size:16px;padding:0 2px;white-space:nowrap}
+#tabs button[aria-current]{color:var(--main);box-shadow:inset 0 3px var(--main)}
+.badge{display:inline-block;min-width:20px;margin-left:3px;padding:0 5px;border-radius:11px;background:var(--bad);color:#fff;font-size:13px;line-height:22px}
+.overlay{position:fixed;inset:0;z-index:10;background:rgba(28,25,23,.75);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.panel{background:#fff;border-radius:14px;padding:24px;width:calc(100% - 40px);max-width:360px}
+progress{width:100%;margin-bottom:8px}
+.spinner{width:44px;height:44px;margin:0 auto 12px;border:5px solid var(--line);border-top-color:var(--main);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#crop{background:#1c1917;color:#fff}
+.crop-top{padding:calc(12px + env(safe-area-inset-top)) 16px 12px;text-align:center}
+.crop-area{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+#crop-canvas{touch-action:none;display:block}
+.crop-buttons{display:flex;gap:8px;width:100%;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:20;background:#1c1917;color:#fff;border-radius:10px;padding:14px;text-align:center}
+</style>
+</head>
+<body>
+<header><h1 id="title">입고 등록</h1></header>
+<main id="view"></main>
+
+<nav id="tabs">
+  <button data-tab="receive">입고</button>
+  <button data-tab="stock">재고</button>
+  <button data-tab="short">부족<span class="badge" id="badge-short" hidden></span></button>
+  <button data-tab="expiry">유통기한<span class="badge" id="badge-expiry" hidden></span></button>
+</nav>
+
+<div id="loading" class="overlay" hidden role="status" aria-live="polite">
+  <div class="panel center">
+    <div class="spinner"></div>
+    <p id="loading-text">사진 읽는 중…</p>
+    <progress id="loading-bar" max="1" value="0"></progress>
+    <p class="hint">처음 한 번은 글자 인식 파일을 내려받아 더 오래 걸려요.</p>
+    <button id="loading-skip" class="btn">그만 읽고 직접 입력</button>
+  </div>
+</div>
+
+<div id="crop" class="overlay" hidden>
+  <div class="crop-top" id="crop-text"></div>
+  <div class="crop-area"><canvas id="crop-canvas"></canvas></div>
+  <div class="crop-buttons">
+    <button id="crop-cancel" class="btn">취소</button>
+    <button id="crop-ok" class="btn primary" disabled>이 부분 읽기</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- 파일로 바로 열어도 동작하도록 일반 스크립트로 불러옵니다. 순서 중요. -->
+<script>
+/* OCR 글자에서 유통기한과 과자 이름 후보를 골라내는 순수 함수 모음 */
+(function (root) {
+  'use strict';
+
+  const pad = n => String(n).padStart(2, '0');
+  const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+
+  function toISO(date) {
+    return iso(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  }
+
+  function validDate(y, m, d, today) {
+    if (y < 100) y += 2000;
+    const now = Number(today.slice(0, 4));
+    if (y < now - 3 || y > now + 6 || m < 1 || m > 12 || d < 1) return null;
+    if (d > new Date(Date.UTC(y, m, 0)).getUTCDate()) return null;
+    return iso(y, m, d);
+  }
+
+  // 숫자 사이에 끼어 잘못 읽힌 글자를 바로잡는다 (O→0, l→1)
+  function fixDigits(text) {
+    return text
+      .replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .replace(/(^|[\d.,/\-\s])([OoQDlI|])(?=\d)/gm, (_, a, c) => a + (/[lI|]/.test(c) ? '1' : '0'))
+      .replace(/(\d)([OoQlI|])(?=[\d.,/])/g, (_, a, c) => a + (/[lI|]/.test(c) ? '1' : '0'));
+  }
+
+  const SEP = '[ \\t]*[.,·ㆍ/\\-][ \\t]*';
+  const PATTERNS = [
+    // 2027년 4월 19일
+    [new RegExp('(20\\d{2}|\\d{2})[ \\t]*년[ \\t]*(\\d{1,2})[ \\t]*월[ \\t]*(\\d{1,2})[ \\t]*일?(?!\\d)', 'g'), 'ymd'],
+    // 2027.04.19, 27.04.19, 27/04/19
+    [new RegExp(`(20\\d{2}|\\d{2})${SEP}(\\d{1,2})${SEP}(\\d{1,2})(?!\\d)`, 'g'), 'ymd'],
+    // 19.04.2027 (일부 수입 과자)
+    [new RegExp(`(\\d{1,2})${SEP}(\\d{1,2})${SEP}(20\\d{2})(?!\\d)`, 'g'), 'dmy'],
+    // 20270419
+    [/(20\d{2})(\d{2})(\d{2})(?!\d)/g, 'ymd'],
+    // 구분점을 못 읽은 경우: 뒤에 '까지'가 있을 때만 인정
+    [/(20\d{2}|\d{2})[^\d\n]{0,2}(\d{2})[^\d\n]{0,2}(\d{2})(?=[^\d\n]{0,3}[까가][ \t]*[지치저])/g, 'ymd'],
+  ];
+
+  /**
+   * 유통기한을 고른다.
+   * 확실하지 않으면 틀린 날짜를 주느니 null을 준다.
+   * 순서: '까지'가 붙은 날짜 → '소비기한/유통기한' 뒤의 날짜 → 가장 늦은 날짜(추정)
+   * @returns {{date:string, source:'until'|'label'|'latest'}|null}
+   */
+  function findExpiry(rawText, today) {
+    const text = fixDigits(rawText || '');
+    const found = [];
+    for (const [re, order] of PATTERNS) {
+      let m;
+      // "16:02 / 27.04.19"처럼 앞 숫자와 엉켜도 놓치지 않게 한 글자씩 옮겨 가며 찾는다
+      for (re.lastIndex = 0; (m = re.exec(text)); re.lastIndex = m.index + 1) {
+        if (m.index && /\d/.test(text[m.index - 1])) continue;
+        const n = [m[1], m[2], m[3]].map(Number);
+        const date = order === 'ymd' ? validDate(n[0], n[1], n[2], today) : validDate(n[2], n[1], n[0], today);
+        if (!date) continue;
+        const after = text.slice(m.index + m[0].length, m.index + m[0].length + 8);
+        const line = text.slice(text.lastIndexOf('\n', m.index - 1) + 1, m.index);
+        // 한 줄에 날짜가 둘이면 바로 앞 날짜 다음부터만 본다
+        const before = line.split(/\d{1,2}[.,/\-]\d{1,2}/).pop();
+        found.push({
+          date,
+          until: /^[^\d\n]{0,4}[까가][ \t]*[지치저]/.test(after),
+          label: /(소비|유통)[ \t]*기[ \t]*한|EXP/i.test(before),
+          made: /제조[ \t]*(일|년|:|$)|MFG|PROD/i.test(before) || /^[^\d\n]{0,3}제조/.test(after),
+        });
+      }
+    }
+    const latest = list => list.map(f => f.date).sort().pop();
+    const until = found.filter(f => f.until);
+    if (until.length) return { date: latest(until), source: 'until' };
+    const label = found.filter(f => f.label);
+    if (label.length) return { date: latest(label), source: 'label' };
+    // '까지' 앞 날짜가 깨져 읽혔으면(예: "7.04.19 까지") 남은 날짜는 제조일일 테니 쓰지 않는다
+    if (/\d[^\d\n]{0,4}[까가][ \t]*[지치저]/.test(text)) return null;
+    // 이미 지난 날짜만 있으면 제조일일 가능성이 높다
+    const rest = found.filter(f => !f.made && f.date >= today);
+    if (rest.length) return { date: latest(rest), source: 'latest' };
+    return null;
+  }
+
+  // 과자 이름 끝에 자주 오는 말. 특정 상품명이 아니라 일반적인 과자 종류만 둔다.
+  const SNACK = '(?:칩|칩스|깡|콘|스낵|쿠키|파이|비스킷|비스켓|크래커|샌드|웨하스|웨이퍼|스틱|젤리|캔디|초코|초콜릿|링|와플|약과|강정|전병)';
+  const SNACK_WORD = new RegExp(`([가-힣A-Za-z0-9]{1,12}?${SNACK})(?:을|를|은|는|이|가|의|과|와|로|으로|도)?(?![가-힣A-Za-z0-9])`, 'g');
+  const GENERIC = /^(감자|옥수수|팝|스위트|프리|시리얼|아이스|바닐라|밀크|다크|화이트)?(칩|칩스|콘|스낵|쿠키|초코|초콜릿|젤리|캔디|파이|크래커|비스킷)$/;
+  const LABEL = /제[ \t]*품[ \t]*명|상[ \t]*품[ \t]*명/;
+  const NOISE = /내용[량향]|식품[ \t]*유형|원재료|영양|나트륨|탄수화물|소비기한|유통기한|보관|고객|반품|함유|kcal|HACCP|기준치|제조원|판매원|유탕|처리제/i;
+
+  function cleanName(s) {
+    return s
+      .replace(/[|ㅣ\[\]{}<>_"'`“”‘’*~^=\\—:;!?]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/^[^가-힣A-Za-z0-9]+|[^가-힣A-Za-z0-9)%]+$/g, '')
+      .slice(0, 40)
+      .trim();
+  }
+
+  const looksLikeName = s => (s.match(/[가-힣]/g) || []).length >= 2 || /[A-Za-z]{3,}/.test(s);
+
+  // 표의 '제품명' 칸 값
+  function labelName(line) {
+    const m = line.match(LABEL);
+    if (!m) return null;
+    const rest = line.slice(m.index + m[0].length).split(/내[ \t]*용|식품|[|ㅣ]/).find(p => looksLikeName(cleanName(p)));
+    return rest ? cleanName(rest) : null;
+  }
+
+  function snackWords(text) {
+    return snackHits(text).map(h => h.word);
+  }
+
+  // cut: 바로 앞에 기호가 붙어 있으면 앞 글자를 잘못 읽은 토막일 수 있다 (예: "276/버터칩")
+  function snackHits(text) {
+    return [...text.matchAll(SNACK_WORD)]
+      .map(m => ({ word: m[1], cut: m.index > 0 && /[^\s가-힣A-Za-z0-9(\[|ㅣ]/.test(text[m.index - 1]) }))
+      .filter(({ word: w }) => w => w.length >= 3 && !GENERIC.test(w));
+  }
+
+  /** 사진 전체를 읽은 글자에서 이름 후보를 확실한 순서대로 */
+  function nameCandidates(text) {
+    const score = new Map();
+    const add = (w, s) => score.set(w, (score.get(w) || 0) + s);
+    for (const line of (text || '').split('\n')) {
+      const label = labelName(line);
+      if (label) add(label, 5);
+      for (const w of snackWords(line)) add(w, 1);
+    }
+    return [...score].sort((a, b) => b[1] - a[1]).map(([w]) => w).slice(0, 4);
+  }
+
+  function similarity(a, b) {
+    if (a === b) return 1;
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return 1 - prev[b.length] / Math.max(a.length, b.length, 1);
+  }
+
+  /**
+   * 상자로 고른 부분을 여러 방법으로 읽은 결과를 서로 비교해 후보를 정한다.
+   * reads: [{lines:[{text,height,confidence}]}], hints: 사진 전체에서 얻은 후보
+   */
+  function voteNames(reads, hints) {
+    const sets = reads.map(r => {
+      const tallest = Math.max(1, ...r.lines.map(l => l.height));
+      const out = [];
+      for (const l of r.lines) {
+        const w = (l.height / tallest) * (0.3 + l.confidence / 100);
+        const label = labelName(l.text);
+        const words = snackHits(l.text);
+        if (label) out.push({ text: label, w: w * 1.5 });
+        for (const s of words) out.push({ text: s.word, w: s.cut ? w * 0.7 : w * 1.5 });
+        const whole = cleanName(l.text);
+        if (!label && looksLikeName(whole) && !NOISE.test(whole)) out.push({ text: whole, w: words.length || whole.includes('/') ? w * 0.5 : w });
+      }
+      return out;
+    }).filter(s => s.length);
+    const voters = hints.length ? [...sets, hints.map(text => ({ text, w: 1 }))] : sets;
+    const score = new Map();
+    for (const set of sets) {
+      for (const c of set) {
+        const agree = voters.reduce((sum, v) => sum + Math.max(...v.map(o => similarity(c.text, o.text) ** 2)), 0);
+        score.set(c.text, Math.max(score.get(c.text) || 0, agree * c.w));
+      }
+    }
+    // 상자에서 읽은 것과 비슷한 전체 사진 후보도 함께 견준다
+    for (const h of hints) {
+      const agree = sets.reduce((sum, v) => sum + Math.max(...v.map(o => similarity(h, o.text) ** 2 * o.w)), 0);
+      if (sets.length && agree / sets.length > 0.3) score.set(h, Math.max(score.get(h) || 0, agree + 1));
+    }
+    // "버터칩"보다 그것을 품은 온전한 이름 "○○버터칩"을 앞세운다
+    const base = [...score];
+    for (const [long] of base) {
+      if (/[\s/\d]/.test(long)) continue;
+      const tail = base.filter(([t]) => t !== long && long.endsWith(t)).map(([, s]) => s);
+      if (tail.length) score.set(long, score.get(long) + Math.max(...tail) * 0.5);
+    }
+    return [...score].sort((a, b) => b[1] - a[1]).map(([w]) => w).slice(0, 4);
+  }
+
+  /** 상품 바코드(EAN-13, EAN-8, UPC-A) 검사 숫자 확인 */
+  function validBarcode(code) {
+    if (!/^(\d{8}|\d{12}|\d{13})$/.test(code)) return false;
+    const d = [...code].map(Number);
+    const check = d.pop();
+    const sum = d.reverse().reduce((s, n, i) => s + n * (i % 2 ? 1 : 3), 0);
+    return (10 - (sum % 10)) % 10 === check;
+  }
+
+  // 같은 상품이 12자리/13자리로 따로 저장되지 않게 맞춘다
+  const normalizeBarcode = code => {
+    const c = String(code || '').replace(/\D/g, '');
+    return c.length === 12 ? '0' + c : c;
+  };
+
+  function daysUntil(date, today) {
+    return Math.round((Date.parse(date + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000);
+  }
+
+  const api = { toISO, findExpiry, nameCandidates, voteNames, validBarcode, normalizeBarcode, daysUntil, similarity };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.Parse = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+/*
+ * 저장소. 앱의 다른 부분은 localStorage를 직접 쓰지 않고 여기 함수만 부른다.
+ * 나중에 여러 명이 함께 쓰려면 이 파일의 read/write와 함수들을 서버용으로 바꾸면 된다.
+ * (그래서 지금도 모두 async 함수로 되어 있다.)
+ *
+ * 상품: { id, barcode, name, min, batches: [{ id, expiry: 'YYYY-MM-DD' | '', qty }] }
+ */
+(function () {
+  'use strict';
+  const KEY = 'snack-stock-v1';
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const int = v => Math.max(0, Math.min(99999, Math.floor(Number(v)) || 0));
+  const sameName = (a, b) => a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase();
+  const total = p => p.batches.reduce((s, b) => s + b.qty, 0);
+  // 유통기한 빠른 순, 날짜 없는 묶음은 맨 뒤
+  const sortBatches = p => p.batches.sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
+
+  function read() {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return [];
+    try {
+      const data = JSON.parse(raw);
+      if (Array.isArray(data.products)) return data.products;
+    } catch (e) { /* 아래에서 처리 */ }
+    // 망가진 데이터를 덮어써서 잃지 않도록 따로 남겨 둔다
+    localStorage.setItem(KEY + '-broken', raw);
+    return [];
+  }
+
+  function write(products) {
+    localStorage.setItem(KEY, JSON.stringify({ products }));
+  }
+
+  async function change(id, fn) {
+    const products = read();
+    const p = products.find(x => x.id === id);
+    if (!p) return;
+    fn(p);
+    write(products);
+  }
+
+  window.Store = {
+    total,
+
+    async list() {
+      return read().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    },
+
+    async findByBarcode(barcode) {
+      return (barcode && read().find(p => p.barcode === barcode)) || null;
+    },
+
+    /** 입고. 같은 바코드(없으면 같은 이름)는 기존 상품에, 같은 유통기한은 기존 묶음에 더한다. */
+    async receive({ barcode, name, expiry, qty, min }) {
+      const products = read();
+      let p = barcode
+        ? products.find(x => x.barcode === barcode) || products.find(x => !x.barcode && sameName(x.name, name))
+        : products.find(x => sameName(x.name, name));
+      if (!p) {
+        p = { id: newId(), barcode, name, min: int(min), batches: [] };
+        products.push(p);
+      }
+      if (barcode) p.barcode = barcode;
+      p.name = name;
+      p.min = int(min);
+      p.batches = p.batches.filter(b => b.qty > 0);
+      const same = p.batches.find(b => b.expiry === expiry);
+      if (same) same.qty = int(same.qty + int(qty));
+      else p.batches.push({ id: newId(), expiry, qty: int(qty) });
+      sortBatches(p);
+      write(products);
+    },
+
+    async updateProduct(id, { name, min }) {
+      return change(id, p => { p.name = name; p.min = int(min); });
+    },
+
+    /** 총 수량을 맞춘다. 줄일 때는 유통기한이 빠른 것부터, 늘릴 때는 남아 있는 가장 빠른 묶음에. */
+    async setTotal(id, qty) {
+      return change(id, p => {
+        let diff = int(qty) - total(p);
+        if (diff > 0) {
+          let b = p.batches.find(x => x.qty > 0) || p.batches[p.batches.length - 1];
+          if (!b) p.batches.push(b = { id: newId(), expiry: '', qty: 0 });
+          b.qty += diff;
+        }
+        for (const b of p.batches) {
+          if (diff >= 0) break;
+          const take = Math.min(b.qty, -diff);
+          b.qty -= take;
+          diff += take;
+        }
+      });
+    },
+
+    async setBatchQty(id, batchId, qty) {
+      return change(id, p => {
+        const b = p.batches.find(x => x.id === batchId);
+        if (b) b.qty = int(qty);
+      });
+    },
+
+    async removeBatch(id, batchId) {
+      return change(id, p => { p.batches = p.batches.filter(b => b.id !== batchId); });
+    },
+
+    async removeProduct(id) {
+      write(read().filter(p => p.id !== id));
+    },
+
+    /** 다른 탭에서 바뀌었을 때 알려 준다 */
+    onExternalChange(fn) {
+      window.addEventListener('storage', e => { if (e.key === KEY) fn(); });
+    },
+  };
+})();
+</script>
+<script>
+/* 사진 → 바코드 / 유통기한 / 이름. 모든 처리는 휴대폰 안에서 하고 사진을 어디에도 보내지 않는다. */
+(function () {
+  'use strict';
+  const CDN = 'https://cdn.jsdelivr.net/npm/';
+  const TESSERACT = CDN + 'tesseract.js@7.0.0/dist/';
+  const TESSERACT_CORE = CDN + 'tesseract.js-core@7.0.0';
+  const ZXING = CDN + 'zxing-wasm@3.1.9/dist/';
+
+  const MAX_SIDE = 2600;   // 메모리와 바코드 인식 사이의 절충
+  const OCR_SIDE = 2016;   // 전체 사진 글자 인식 크기
+  const START_TIMEOUT = 90000;
+
+  const scripts = {};
+  function loadScript(src) {
+    if (!scripts[src]) {
+      scripts[src] = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => { delete scripts[src]; s.remove(); reject(new Error('불러오기 실패: ' + src)); };
+        document.head.append(s);
+      });
+    }
+    return scripts[src];
+  }
+
+  /* ---------- 사진 준비 ---------- */
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    return c;
+  }
+
+  // <img>를 거치면 브라우저가 EXIF 회전을 적용해 준다
+  async function loadPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = makeCanvas(img.naturalWidth * scale, img.naturalHeight * scale);
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // 일부를 잘라 확대하고 흑백으로. stretch면 명암도 넓힌다.
+  function prepare(photo, box, scale, stretch, margin) {
+    const w = Math.round(box.w * scale), h = Math.round(box.h * scale);
+    const c = makeCanvas(w + margin * 2, h + margin * 2);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(photo, box.x, box.y, box.w, box.h, margin, margin, w, h);
+    const image = g.getImageData(margin, margin, w, h);
+    const a = image.data;
+    const hist = new Array(256).fill(0);
+    for (let i = 0; i < a.length; i += 4) {
+      const v = (a[i] * 0.299 + a[i + 1] * 0.587 + a[i + 2] * 0.114) | 0;
+      a[i] = a[i + 1] = a[i + 2] = v;
+      hist[v]++;
+    }
+    if (stretch) {
+      const n = a.length / 4;
+      let lo = 0, hi = 255;
+      for (let sum = hist[0]; sum < n * 0.02 && lo < 254; sum += hist[++lo]);
+      for (let sum = hist[255]; sum < n * 0.3 && hi > lo + 1; sum += hist[--hi]);
+      for (let i = 0; i < a.length; i += 4) {
+        a[i] = a[i + 1] = a[i + 2] = Math.max(0, Math.min(255, (a[i] - lo) * 255 / (hi - lo)));
+      }
+    }
+    g.putImageData(image, margin, margin);
+    return c;
+  }
+
+  /** 사진을 degrees만큼 시계 방향으로 돌린 새 사진 */
+  function rotate(photo, degrees) {
+    const r = degrees * Math.PI / 180;
+    const cos = Math.abs(Math.cos(r)), sin = Math.abs(Math.sin(r));
+    const c = makeCanvas(photo.width * cos + photo.height * sin, photo.width * sin + photo.height * cos);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#888';
+    g.fillRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    g.translate(c.width / 2, c.height / 2);
+    g.rotate(r);
+    g.drawImage(photo, -photo.width / 2, -photo.height / 2);
+    return c;
+  }
+
+  /* ---------- 바코드 ---------- */
+
+  const NOTHING = { code: '', angle: 0 };
+  const angleOf = (from, to) => Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI;
+
+  // 배경의 다른 상품이 함께 찍힐 수 있으니 가장 크게 찍힌 바코드를 고른다
+  function pickBarcode(list) {
+    const ok = list
+      .map(b => ({ code: Parse.normalizeBarcode(b.code), size: b.size, angle: b.angle }))
+      .filter(b => Parse.validBarcode(b.code))
+      .sort((a, b) => b.size - a.size);
+    return ok[0] || NOTHING;
+  }
+
+  /** @returns {{code:string, angle:number}} angle은 바코드가 놓인 방향(도) */
+  async function readBarcode(photo) {
+    if ('BarcodeDetector' in window) {
+      try {
+        const want = ['ean_13', 'ean_8', 'upc_a'];
+        const have = await window.BarcodeDetector.getSupportedFormats();
+        const formats = want.filter(f => have.includes(f));
+        if (formats.length) {
+          const found = await new window.BarcodeDetector({ formats }).detect(photo);
+          const hit = pickBarcode(found.map(b => ({
+            code: b.rawValue,
+            size: b.boundingBox.width + b.boundingBox.height,
+            angle: b.cornerPoints && b.cornerPoints.length > 1 ? angleOf(b.cornerPoints[0], b.cornerPoints[1]) : 0,
+          })));
+          if (hit.code) return hit;
+        }
+      } catch (e) {
+        console.warn('BarcodeDetector 실패, ZXing으로 다시 시도', e);
+      }
+    }
+    await loadScript(ZXING + 'iife/reader/index.js');
+    window.ZXingWASM.prepareZXingModule({
+      overrides: { locateFile: (path, prefix) => path.endsWith('.wasm') ? ZXING + 'reader/' + path : prefix + path },
+    });
+    const scan = async canvas => {
+      const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      const found = await window.ZXingWASM.readBarcodes(data, { formats: ['EAN13', 'EAN8', 'UPCA'], tryHarder: true });
+      return pickBarcode(found.filter(b => b.isValid).map(b => {
+        const p = b.position;
+        return { code: b.text, size: Math.hypot(p.topRight.x - p.topLeft.x, p.topRight.y - p.topLeft.y), angle: angleOf(p.topLeft, p.topRight) };
+      }));
+    };
+    const whole = { x: 0, y: 0, w: photo.width, h: photo.height };
+    const hit = await scan(photo);
+    return hit.code ? hit : scan(prepare(photo, whole, 1.5, true, 0));
+  }
+
+  /* ---------- 글자 인식 ---------- */
+
+  let workerPromise = null;
+  let workerLang = '';
+  let onProgress = () => {};
+  let queue = Promise.resolve();
+
+  function getWorker() {
+    if (!workerPromise) {
+      let fail;
+      const failed = new Promise((_, reject) => { fail = reject; });
+      const starting = (async () => {
+        await loadScript(TESSERACT + 'tesseract.min.js');
+        return window.Tesseract.createWorker(['kor', 'eng'], 1, {
+          workerPath: TESSERACT + 'worker.min.js',
+          corePath: TESSERACT_CORE,
+          logger: m => onProgress(m),
+          // 준비 중 실패는 createWorker가 끝나지 않고 여기로만 온다
+          errorHandler: e => { console.warn('글자 인식 오류', e); fail(e instanceof Error ? e : new Error(String(e))); },
+        });
+      })();
+      // 인터넷이 끊기면 끝나지 않을 수 있어 시간 제한을 둔다
+      workerPromise = Promise.race([
+        starting,
+        failed,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('글자 인식 준비 시간 초과')), START_TIMEOUT)),
+      ]);
+      workerLang = 'kor+eng';
+      workerPromise.catch(() => { workerPromise = null; });
+    }
+    return workerPromise;
+  }
+
+  // 작업자는 하나라서 차례대로 쓴다 (설정이 섞이지 않게)
+  function ocr(canvas, lang, psm, deskew) {
+    const job = queue.then(async () => {
+      const worker = await getWorker();
+      if (workerLang !== lang) {
+        await worker.reinitialize(lang.split('+'), 1);
+        workerLang = lang;
+      }
+      await worker.setParameters({ tessedit_pageseg_mode: String(psm) });
+      const { data } = await worker.recognize(canvas, { rotateAuto: !!deskew }, { text: true, blocks: true });
+      const lines = (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines)
+        .map(l => ({ text: l.text.trim(), confidence: l.confidence, height: l.bbox.y1 - l.bbox.y0, bbox: l.bbox }));
+      return { text: data.text, lines, degrees: (data.rotateRadians || 0) * 180 / Math.PI };
+    });
+    queue = job.catch(() => {});
+    return job;
+  }
+
+  // 크기만 조금 달라도 읽히는 글자가 달라져서, 못 찾은 것이 있을 때만 다음 방법으로 다시 읽는다
+  const PASSES = [{ side: OCR_SIDE, psm: 3 }, { side: 1800, psm: 3 }, { side: OCR_SIDE, psm: 11, dateOnly: true }];
+
+  /** 사진 전체에서 날짜와 이름 후보. 기울어진 사진은 바로 세워 photo로 돌려준다. */
+  async function readWhole(original, today, wantName, progress, isCancelled) {
+    let photo = original, expiry = null, names = [], text = '';
+    for (const pass of PASSES) {
+      if (isCancelled() || (expiry && (names.length || !wantName || pass.dateOnly))) break;
+      onProgress = progress;
+      const scale = Math.min(1.5, pass.side / Math.max(original.width, original.height));
+      const image = prepare(original, { x: 0, y: 0, w: original.width, h: original.height }, scale, false, 0);
+      const read = await ocr(image, 'kor+eng', pass.psm, true);
+      text += read.text + '\n';
+      // 엔진이 스스로 기울기를 고쳐 읽었다면 다시 읽을 사진도 똑같이 돌린다 (중심은 같고 여백만 늘어난다)
+      const upright = read.degrees ? rotate(original, read.degrees) : original;
+      const growX = (upright.width - original.width) / 2, growY = (upright.height - original.height) / 2;
+      const toBox = b => ({ x: b.x0 / scale + growX, y: b.y0 / scale + growY, w: (b.x1 - b.x0) / scale, h: (b.y1 - b.y0) / scale });
+
+      if (!expiry) {
+        expiry = Parse.findExpiry(read.text, today) || await rereadDate(upright, read.lines, toBox, today, progress, isCancelled);
+        if (expiry) photo = upright;
+      }
+      if (wantName && !names.length) {
+        names = Parse.nameCandidates(read.text);
+        const at = names.length && !isCancelled() && read.lines.find(l => l.text.includes(names[0]));
+        if (at) {
+          // 이름이 있는 줄을 찾았으면 그 줄만 확대해서 다시 읽는다
+          const better = await readNameBox(upright, toBox(at.bbox), names, progress, isCancelled);
+          names = [...new Set([...better.filter(n => Parse.similarity(n, names[0]) >= 0.5), ...names])].slice(0, 4);
+        }
+      }
+    }
+    return { expiry, names, text, photo };
+  }
+
+  // 날짜가 일부만 읽힌 줄이 있으면 그 둘레를 확대해서 다시 읽는다
+  async function rereadDate(photo, lines, toBox, today, progress, isCancelled) {
+    const partial = lines.filter(l => /\d.{0,4}[까가]\s*[지치저]|\d{2}[.,]\d{2}/.test(l.text)).slice(-2);
+    for (const l of partial) {
+      if (isCancelled()) return null;
+      const b = toBox(l.bbox);
+      const x = Math.max(0, b.x - b.h * 8), y = Math.max(0, b.y - b.h * 1.5);
+      const box = { x, y, w: Math.min(photo.width - x, b.w + b.h * 14), h: Math.min(photo.height - y, b.h * 4) };
+      const hit = await readDateBox(photo, box, today, progress, isCancelled);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  // 손가락으로 그린 상자는 글자를 살짝 자르기 쉬워 조금 넓힌다
+  function widen(photo, box) {
+    const m = Math.max(photo.width, photo.height) * 0.002;
+    const x = Math.max(0, box.x - m), y = Math.max(0, box.y - m);
+    return { x, y, w: Math.min(photo.width, box.x + box.w + m) - x, h: Math.min(photo.height, box.y + box.h + m) - y };
+  }
+  const limitScale = (box, s) => Math.min(s, 2400 / Math.max(box.w, box.h));
+
+  /** 상자 안 날짜만. 두 번 이상 같은 날짜가 나오면 끝낸다. */
+  async function readDateBox(photo, box, today, progress, isCancelled) {
+    onProgress = progress;
+    const area = widen(photo, box);
+    const unit = OCR_SIDE / Math.max(photo.width, photo.height);
+    const votes = {};
+    for (const [psm, zoom, stretch] of [[6, 2, false], [6, 3, true], [11, 2, true], [7, 2, false], [11, 3, false]]) {
+      if (isCancelled()) return null;
+      const { text } = await ocr(prepare(photo, area, limitScale(area, zoom * unit), stretch, 20), 'kor+eng', psm);
+      const hit = Parse.findExpiry(text, today);
+      if (!hit) continue;
+      const v = votes[hit.date] = votes[hit.date] || { ...hit, count: 0 };
+      if (hit.source === 'until') v.source = 'until';
+      if (++v.count === 2) break;
+    }
+    return Object.values(votes).sort((a, b) => b.count - a.count || (b.source === 'until') - (a.source === 'until'))[0] || null;
+  }
+
+  /** 상자 안 이름만. 한글 전용으로 여러 번 읽고 서로 비교한다. */
+  async function readNameBox(photo, box, hints, progress, isCancelled) {
+    onProgress = progress;
+    const area = widen(photo, box);
+    const reads = [];
+    for (const [psm, height, stretch, lang] of [
+      [6, 80, false, 'kor'], [7, 80, true, 'kor'], [11, 120, false, 'kor'], [6, 200, true, 'kor'], [6, 120, false, 'kor+eng'],
+    ]) {
+      if (isCancelled()) return [];
+      const scale = limitScale(area, Math.max(height / area.h, height / 80));
+      reads.push(await ocr(prepare(photo, area, scale, stretch, 20), lang, psm));
+    }
+    return Parse.voteNames(reads, hints);
+  }
+
+  window.Reader = { loadPhoto, rotate, readBarcode, readWhole, readDateBox, readNameBox };
+})();
+</script>
+<script>
+/* 화면 */
+(function () {
+  'use strict';
+  const $ = sel => document.querySelector(sel);
+  const view = $('#view');
+  const TITLES = { receive: '입고 등록', stock: '재고 목록', short: '부족 알림', expiry: '유통기한 임박' };
+  const SOON_DAYS = 30;
+  const DEFAULT_MIN = 5;
+
+  let tab = 'receive';
+  let draft = null;      // 확인 화면에 떠 있는 입고 내용
+  let photo = null;      // 지금 사진(canvas). 저장하지 않는다.
+  let job = 0;           // 사진 읽기 번호. 바뀌면 이전 결과는 버린다.
+  let openId = null;     // 재고 목록에서 펼친 상품
+  let search = '';
+
+  // 사용자 입력과 OCR 글자는 화면에 넣기 전에 반드시 esc를 거친다
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const today = () => Parse.toISO(new Date());
+  const niceDate = d => d ? d.replace(/-/g, '.') : '날짜 없음';
+
+  function dayLabel(expiry) {
+    if (!expiry) return '';
+    const d = Parse.daysUntil(expiry, today());
+    if (d < 0) return `<span class="bad">${-d}일 지남</span>`;
+    if (d === 0) return '<span class="bad">오늘까지</span>';
+    return d <= SOON_DAYS ? `<span class="${d <= 7 ? 'bad' : 'warn'}">${d}일 남음</span>` : `<span class="hint">${d}일 남음</span>`;
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+
+  /* ---------- 로딩 ---------- */
+
+  const STATUS = [
+    [/recogniz/, '글자 읽는 중…'],
+    [/traineddata/, '글자 인식 파일 받는 중…'],
+    [/core|initializ/, '글자 인식 준비 중…'],
+  ];
+  function showLoading(text) {
+    $('#loading-text').textContent = text;
+    $('#loading-bar').value = 0;
+    $('#loading').hidden = false;
+  }
+  function progress(m) {
+    const s = STATUS.find(([re]) => re.test(m.status));
+    if (s) $('#loading-text').textContent = s[1];
+    if (typeof m.progress === 'number') $('#loading-bar').value = m.progress;
+  }
+  const hideLoading = () => { $('#loading').hidden = true; };
+  const paint = () => new Promise(r => setTimeout(r, 30)); // 무거운 계산 전에 화면을 먼저 그린다
+
+  /* ---------- 입고 ---------- */
+
+  const newDraft = () => ({ barcode: '', name: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: false, notes: {} });
+
+  function renderReceive() {
+    if (draft) return renderConfirm();
+    view.innerHTML = `
+      <p>과자 <b>뒷면</b>을 바코드, 유통기한, 제품명이 모두 보이게 찍어 주세요.</p>
+      <label class="btn big primary">사진 찍기<input type="file" id="cam" data-file="photo" accept="image/*" capture="environment"></label>
+      <label class="btn big">앨범에서 고르기<input type="file" id="album" data-file="photo" accept="image/*"></label>
+      <button class="btn" data-act="manual">사진 없이 직접 입력</button>
+      <p class="hint" style="margin-top:16px">사진은 휴대폰 안에서만 읽고 저장하지 않아요. 입력한 재고는 이 휴대폰의 이 브라우저에만 저장돼요.</p>`;
+  }
+
+  const note = n => n ? `<p class="${n.warn ? 'warn' : 'hint'}">${esc(n.text)}</p>` : '';
+
+  function renderConfirm() {
+    const d = draft;
+    view.innerHTML = `
+      <form id="confirm" novalidate>
+        <p><b>내용이 맞는지 확인하고 수량을 입력해 주세요.</b></p>
+        ${photo ? '<div id="photo-slot"></div>' : ''}
+        <div class="field">
+          <label for="f-name">과자 이름</label>
+          <input type="text" id="f-name" name="name" maxlength="60" autocomplete="off" value="${esc(d.name)}">
+          ${note(d.notes.name)}
+          ${d.names.length ? `<div class="chips" aria-label="이름 후보">${d.names.map(n => `<button type="button" data-act="pick-name" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+          ${photo ? '<button type="button" class="btn" data-act="crop-name">사진에서 이름 부분 골라 읽기</button>' : ''}
+        </div>
+        <div class="field">
+          <label for="f-expiry">유통기한(소비기한)</label>
+          <input type="date" id="f-expiry" name="expiry" value="${esc(d.expiry)}">
+          ${note(d.notes.expiry)}
+          ${photo ? '<button type="button" class="btn" data-act="crop-date">사진에서 날짜 부분 골라 읽기</button>' : ''}
+        </div>
+        <div class="field">
+          <label for="f-barcode">바코드</label>
+          <input type="text" id="f-barcode" name="barcode" inputmode="numeric" maxlength="20" autocomplete="off" value="${esc(d.barcode)}">
+          ${note(d.notes.barcode)}
+          <label class="btn">바코드만 다시 찍기<input type="file" data-file="barcode" accept="image/*" capture="environment"></label>
+        </div>
+        <div class="row field">
+          <div><label for="f-qty"><b>입고 수량</b></label>
+            <input type="number" id="f-qty" name="qty" inputmode="numeric" min="1" step="1" value="${esc(d.qty)}"></div>
+          <div><label for="f-min"><b>최소 수량</b></label>
+            <input type="number" id="f-min" name="min" inputmode="numeric" min="0" step="1" value="${esc(d.min)}"></div>
+        </div>
+        <p class="hint">재고가 최소 수량 이하가 되면 부족 목록에 나와요.</p>
+        <button class="btn big primary" type="submit">입고 저장</button>
+        <button class="btn" type="button" data-act="cancel-draft">취소</button>
+      </form>`;
+    if (photo) {
+      photo.className = 'photo';
+      $('#photo-slot').append(photo);
+    }
+  }
+
+  // 화면을 다시 그리기 전에 입력하던 값을 보관
+  function keepInputs() {
+    const f = $('#confirm');
+    if (!f || !draft) return;
+    for (const k of ['name', 'expiry', 'barcode', 'qty', 'min']) draft[k] = f.elements[k].value;
+  }
+
+  async function applyBarcode(code) {
+    draft.barcode = code;
+    const p = await Store.findByBarcode(code);
+    const wasKnown = draft.known;
+    draft.known = !!p;
+    if (p) {
+      draft.name = p.name;
+      draft.min = String(p.min);
+      draft.names = [];
+      draft.notes.name = { text: `등록된 상품이에요. 지금 재고 ${Store.total(p)}개` };
+    } else if (wasKnown) { // 다른 상품의 이름이 남지 않게
+      draft.name = '';
+      draft.min = String(DEFAULT_MIN);
+      draft.notes.name = null;
+    }
+    return p;
+  }
+
+  const EXPIRY_NOTE = {
+    until: { text: '‘까지’가 붙은 날짜를 읽었어요. 사진과 같은지 확인해 주세요.' },
+    label: { text: '유통기한(소비기한) 옆의 날짜를 읽었어요. 사진과 같은지 확인해 주세요.' },
+    latest: { text: '‘까지’를 찾지 못해 가장 늦은 날짜로 넣었어요. 제조일이 아닌지 꼭 확인해 주세요.', warn: true },
+  };
+
+  async function onPhoto(file) {
+    const my = ++job;
+    const stale = () => my !== job;
+    showLoading('사진 여는 중…');
+    let canvas;
+    try {
+      await paint();
+      canvas = await Reader.loadPhoto(file);
+    } catch (e) {
+      if (stale()) return;
+      hideLoading();
+      toast('이 사진은 열 수 없어요. 다른 사진으로 해 주세요. (HEIC는 JPG로 바꿔 주세요)');
+      return;
+    }
+    if (stale()) return;
+    photo = canvas;
+    draft = newDraft();
+    const d = draft;
+
+    $('#loading-text').textContent = '바코드 찾는 중…';
+    await paint();
+    let quarter = 0;
+    try {
+      const { code, angle } = await Reader.readBarcode(canvas);
+      if (stale()) return;
+      // 바코드가 글자와 직각으로 인쇄된 봉지도 있어, 날짜를 못 찾았을 때만 이만큼 돌려 다시 읽는다
+      quarter = Math.round(angle / 90) * 90;
+      if (code) await applyBarcode(code);
+      else d.notes.barcode = { text: '바코드를 읽지 못했어요. 바코드만 가까이 다시 찍거나 숫자를 입력해 주세요.', warn: true };
+    } catch (e) {
+      console.warn(e);
+      d.notes.barcode = { text: '바코드 인식 기능을 불러오지 못했어요. 인터넷을 확인하거나 숫자를 입력해 주세요.', warn: true };
+    }
+    if (stale()) return;
+
+    try {
+      const read = c => Reader.readWhole(c, today(), !d.known, m => { if (!stale()) progress(m); }, stale);
+      let r = await read(canvas);
+      if (!r.expiry && quarter && !stale()) {
+        const again = await read(Reader.rotate(canvas, -quarter));
+        if (again.expiry) r = again;
+      }
+      if (stale()) return;
+      photo = r.photo;
+      if (r.expiry) {
+        d.expiry = r.expiry.date;
+        d.notes.expiry = EXPIRY_NOTE[r.expiry.source];
+      } else {
+        d.notes.expiry = { text: '날짜를 찾지 못했어요. 날짜 부분을 골라 읽거나 직접 입력해 주세요.', warn: true };
+      }
+      if (!d.known) {
+        // 바코드를 못 읽었어도 이미 등록한 과자 이름이 보이면 먼저 권한다
+        const flat = r.text.replace(/\s/g, '');
+        const saved = (await Store.list()).map(p => p.name).filter(n => n.length >= 3 && flat.includes(n.replace(/\s/g, '')));
+        if (stale()) return;
+        d.names = [...new Set([...saved, ...r.names])].slice(0, 5);
+        d.name = d.names[0] || '';
+        d.notes.name = d.name
+          ? { text: '사진에서 짐작한 이름이에요. 틀리면 고쳐 주세요. 한 번 저장하면 다음부터는 바코드로 자동 입력돼요.', warn: true }
+          : { text: '이름을 찾지 못했어요. 이름 부분을 골라 읽거나 직접 입력해 주세요.', warn: true };
+      }
+    } catch (e) {
+      if (stale()) return;
+      console.warn(e);
+      d.notes.expiry = { text: '글자 인식 기능을 불러오지 못했어요. 인터넷을 확인하거나 직접 입력해 주세요.', warn: true };
+    }
+    hideLoading();
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  async function onBarcodePhoto(file) {
+    const my = ++job;
+    keepInputs();
+    showLoading('바코드 찾는 중…');
+    await paint();
+    let message;
+    try {
+      const { code } = await Reader.readBarcode(await Reader.loadPhoto(file));
+      if (my !== job) return;
+      if (code) {
+        draft.notes.barcode = { text: '바코드를 읽었어요.' };
+        await applyBarcode(code);
+      } else message = '바코드를 읽지 못했어요. 더 가까이, 빛 반사 없이 찍어 보세요.';
+    } catch (e) {
+      console.warn(e);
+      message = '바코드를 읽지 못했어요. 숫자를 직접 입력해 주세요.';
+    }
+    if (my !== job) return;
+    hideLoading();
+    render();
+    if (message) toast(message);
+  }
+
+  async function onCrop(kind) {
+    keepInputs();
+    const box = await pickBox(kind === 'date' ? '날짜와 ‘까지’가 들어가게 손가락으로 네모를 그려 주세요' : '과자 이름만 들어가게 손가락으로 네모를 그려 주세요');
+    if (!box || !draft) return;
+    const my = ++job;
+    const d = draft;
+    const stale = () => my !== job;
+    const onProg = m => { if (!stale()) progress(m); };
+    showLoading('글자 읽는 중…');
+    let message;
+    try {
+      if (kind === 'date') {
+        const r = await Reader.readDateBox(photo, box, today(), onProg, stale);
+        if (stale()) return;
+        if (r) {
+          d.expiry = r.date;
+          d.notes.expiry = EXPIRY_NOTE[r.source];
+          message = `${niceDate(r.date)}(으)로 읽었어요`;
+        } else message = '날짜를 읽지 못했어요. 네모를 조금 더 크게 그리거나 직접 입력해 주세요.';
+      } else {
+        const names = await Reader.readNameBox(photo, box, d.names, onProg, stale);
+        if (stale()) return;
+        if (names.length) {
+          d.name = names[0];
+          d.names = [...new Set([...names, ...d.names])].slice(0, 5);
+          d.notes.name = { text: '고른 부분에서 읽은 이름이에요. 틀리면 아래 후보를 누르거나 고쳐 주세요.', warn: true };
+        } else message = '이름을 읽지 못했어요. 장식 글씨는 잘 안 읽혀요. 다른 곳의 이름을 고르거나 직접 입력해 주세요.';
+      }
+    } catch (e) {
+      if (stale()) return;
+      console.warn(e);
+      message = '글자 인식 기능을 불러오지 못했어요. 인터넷을 확인해 주세요.';
+    }
+    hideLoading();
+    render();
+    if (message) toast(message);
+  }
+
+  async function saveDraft() {
+    keepInputs();
+    const name = draft.name.trim().replace(/\s+/g, ' ');
+    const barcode = Parse.normalizeBarcode(draft.barcode);
+    const { expiry } = draft;
+    const qty = Number(draft.qty), min = Number(draft.min);
+    const stop = (id, msg) => { toast(msg); $(id).focus(); };
+
+    if (!name) return stop('#f-name', '과자 이름을 입력해 주세요.');
+    if (!$('#f-expiry').validity.valid) return stop('#f-expiry', '유통기한 날짜를 다시 확인해 주세요.');
+    if (draft.qty === '' || !Number.isInteger(qty) || qty < 1 || qty > 99999) return stop('#f-qty', '입고 수량을 1 이상으로 입력해 주세요.');
+    if (draft.min === '' || !Number.isInteger(min) || min < 0 || min > 99999) return stop('#f-min', '최소 수량을 0 이상으로 입력해 주세요.');
+    if (barcode && !Parse.validBarcode(barcode) && !confirm('바코드 숫자가 맞지 않는 것 같아요. 그대로 저장할까요?')) return;
+    if (!expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
+    if (expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
+
+    await Store.receive({ barcode, name, expiry, qty, min });
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    draft = null;
+    photo = null;
+    render();
+    window.scrollTo(0, 0);
+    toast(`${name} ${qty}개 입고했어요`);
+  }
+
+  /* ---------- 사진에서 네모 고르기 ---------- */
+
+  function pickBox(text) {
+    const wrap = $('#crop'), c = $('#crop-canvas'), ok = $('#crop-ok');
+    $('#crop-text').textContent = text;
+    wrap.hidden = false;
+    const area = $('.crop-area').getBoundingClientRect();
+    const fit = Math.min(area.width / photo.width, area.height / photo.height);
+    const dpr = window.devicePixelRatio || 1;
+    c.style.width = photo.width * fit + 'px';
+    c.style.height = photo.height * fit + 'px';
+    c.width = Math.round(photo.width * fit * dpr);
+    c.height = Math.round(photo.height * fit * dpr);
+    const g = c.getContext('2d');
+    let box = null, start = null;
+
+    const draw = () => {
+      g.drawImage(photo, 0, 0, c.width, c.height);
+      if (!box) return;
+      const k = c.width / photo.width;
+      const r = [box.x * k, box.y * k, box.w * k, box.h * k];
+      g.fillStyle = 'rgba(0,0,0,.5)';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(photo, box.x, box.y, box.w, box.h, ...r);
+      g.strokeStyle = '#facc15';
+      g.lineWidth = 2 * dpr;
+      g.strokeRect(...r);
+    };
+    const point = e => {
+      const r = c.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(photo.width, (e.clientX - r.left) / r.width * photo.width)),
+        y: Math.max(0, Math.min(photo.height, (e.clientY - r.top) / r.height * photo.height)),
+      };
+    };
+    c.onpointerdown = e => {
+      if (!e.isPrimary) return;
+      e.preventDefault();
+      c.setPointerCapture(e.pointerId);
+      start = point(e);
+      box = null;
+      ok.disabled = true;
+      draw();
+    };
+    c.onpointermove = e => {
+      if (!start || !e.isPrimary) return;
+      const p = point(e);
+      box = { x: Math.min(p.x, start.x), y: Math.min(p.y, start.y), w: Math.max(1, Math.abs(p.x - start.x)), h: Math.max(1, Math.abs(p.y - start.y)) };
+      draw();
+    };
+    c.onpointerup = c.onpointercancel = () => {
+      start = null;
+      ok.disabled = !box || box.w * fit < 12 || box.h * fit < 6;
+    };
+    ok.disabled = true;
+    draw();
+    return new Promise(resolve => {
+      const done = v => { wrap.hidden = true; resolve(v); };
+      ok.onclick = () => done(box);
+      $('#crop-cancel').onclick = () => done(null);
+    });
+  }
+
+  /* ---------- 재고 목록 ---------- */
+
+  const qtyControl = (act, attrs, value, label) => `
+    <button data-act="${act}" data-step="-1" ${attrs} aria-label="${label} 1개 빼기">−</button>
+    <input type="number" inputmode="numeric" min="0" step="1" value="${value}" data-change="${act}" ${attrs} aria-label="${label} 수량">
+    <button data-act="${act}" data-step="1" ${attrs} aria-label="${label} 1개 더하기">+</button>`;
+
+  async function renderStock() {
+    view.innerHTML = `<input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}"><div id="list"></div>`;
+    await renderStockList();
+  }
+
+  async function renderStockList() {
+    const all = await Store.list();
+    const list = $('#list');
+    if (!list) return;
+    const q = search.replace(/\s/g, '').toLowerCase();
+    const items = all.filter(p => !q || p.name.replace(/\s/g, '').toLowerCase().includes(q) || p.barcode.includes(q));
+    if (!items.length) {
+      list.innerHTML = `<p class="hint">${all.length ? '찾는 과자가 없어요.' : '아직 등록한 과자가 없어요. 입고에서 첫 과자를 등록해 주세요.'}</p>`;
+      return;
+    }
+    list.innerHTML = items.map(p => {
+      const sum = Store.total(p);
+      const live = p.batches.filter(b => b.qty > 0);
+      const open = openId === p.id;
+      const id = `data-id="${esc(p.id)}"`;
+      return `<section class="card">
+        <h2>${esc(p.name)}</h2>
+        <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : '재고 없음'}${sum <= p.min ? ' <span class="bad">부족</span>' : ''}</p>
+        <div class="qty">${qtyControl('total', id, sum, '전체')}
+          <button class="btn" style="flex:1;font-size:16px" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
+        ${open ? `<div class="detail">
+          <p class="hint">위 수량을 줄이면 유통기한이 빠른 것부터 빠져요.</p>
+          ${p.batches.map(b => {
+            const ids = `${id} data-batch="${esc(b.id)}"`;
+            return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
+              <div class="qty">${qtyControl('batch', ids, b.qty, niceDate(esc(b.expiry)))}
+              <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div></div>`;
+          }).join('')}
+          <form data-form="product" ${id} class="batch">
+            <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(p.name)}"></label></div>
+            <div class="field"><label>최소 수량<input type="number" name="min" inputmode="numeric" min="0" step="1" value="${p.min}"></label></div>
+            <p class="hint">바코드 ${esc(p.barcode) || '없음'}</p>
+            <div class="row"><button class="btn danger" type="button" data-act="del-product" ${id}>과자 삭제</button><button class="btn primary">변경 저장</button></div>
+          </form></div>` : ''}
+      </section>`;
+    }).join('');
+  }
+
+  /* ---------- 부족 / 유통기한 ---------- */
+
+  const shortItems = products => products.filter(p => Store.total(p) <= p.min);
+  const soonBatches = products => products
+    .flatMap(p => p.batches.map(b => ({ name: p.name, ...b })))
+    .filter(b => b.qty > 0 && b.expiry && Parse.daysUntil(b.expiry, today()) <= SOON_DAYS)
+    .sort((a, b) => a.expiry.localeCompare(b.expiry));
+
+  async function renderShort() {
+    const items = shortItems(await Store.list());
+    if (tab !== 'short') return;
+    if (!items.length) { view.innerHTML = '<p class="hint">부족한 과자가 없어요.</p>'; return; }
+    const [, m, d] = today().split('-').map(Number);
+    const text = `[과자 재고 부족] ${m}월 ${d}일\n` + items.map(p => `- ${p.name}: ${Store.total(p)}개 남음 (최소 ${p.min}개)`).join('\n');
+    view.innerHTML = `<p>아래 내용을 복사해서 사장님께 보내세요.</p><pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>`;
+  }
+
+  async function renderExpiry() {
+    const items = soonBatches(await Store.list());
+    if (tab !== 'expiry') return;
+    view.innerHTML = `<p class="hint">${SOON_DAYS}일 안에 끝나거나 이미 지난 과자예요.</p>` + (items.length
+      ? items.map(b => `<section class="card"><h2>${esc(b.name)}</h2><p>${niceDate(esc(b.expiry))} ${dayLabel(b.expiry)} · ${b.qty}개</p></section>`).join('')
+      : '<p>해당하는 과자가 없어요.</p>');
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) { // 권한이 없거나 https가 아닐 때
+      const t = document.createElement('textarea');
+      t.value = text;
+      t.style.cssText = 'position:fixed;top:0;opacity:0';
+      document.body.append(t);
+      t.select();
+      const ok = document.execCommand('copy');
+      t.remove();
+      return ok;
+    }
+  }
+
+  /* ---------- 공통 ---------- */
+
+  async function updateBadges() {
+    const products = await Store.list();
+    for (const [id, n] of [['#badge-short', shortItems(products).length], ['#badge-expiry', soonBatches(products).length]]) {
+      $(id).textContent = n;
+      $(id).hidden = !n;
+    }
+  }
+
+  function render() {
+    $('#title').textContent = TITLES[tab];
+    for (const b of document.querySelectorAll('#tabs button')) {
+      if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
+    updateBadges();
+    return { receive: renderReceive, stock: renderStock, short: renderShort, expiry: renderExpiry }[tab]();
+  }
+
+  // 저장 공간 부족 등으로 실패하면 조용히 넘기지 않는다
+  const guard = fn => async (...args) => {
+    try { await fn(...args); } catch (e) {
+      console.error(e);
+      toast('저장하지 못했어요. 휴대폰 저장 공간이나 브라우저 설정을 확인해 주세요.');
+    }
+  };
+  const refreshStock = async () => { await renderStockList(); updateBadges(); };
+
+  const actions = {
+    manual() { job++; photo = null; draft = newDraft(); render(); },
+    'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { draft = null; photo = null; render(); } },
+    'pick-name'(b) { $('#f-name').value = b.dataset.name; },
+    'crop-name': () => onCrop('name'),
+    'crop-date': () => onCrop('date'),
+    async toggle(b) { openId = openId === b.dataset.id ? null : b.dataset.id; await renderStockList(); },
+    async total(b) {
+      const p = (await Store.list()).find(x => x.id === b.dataset.id);
+      if (p) await Store.setTotal(p.id, Store.total(p) + Number(b.dataset.step));
+      await refreshStock();
+    },
+    async batch(b) {
+      const p = (await Store.list()).find(x => x.id === b.dataset.id);
+      const batch = p && p.batches.find(x => x.id === b.dataset.batch);
+      if (batch) await Store.setBatchQty(p.id, batch.id, batch.qty + Number(b.dataset.step));
+      await refreshStock();
+    },
+    async 'del-batch'(b) {
+      if (!confirm('이 유통기한 묶음을 삭제할까요?')) return;
+      await Store.removeBatch(b.dataset.id, b.dataset.batch);
+      await refreshStock();
+    },
+    async 'del-product'(b) {
+      if (!confirm('이 과자를 재고에서 완전히 삭제할까요?')) return;
+      await Store.removeProduct(b.dataset.id);
+      openId = null;
+      await refreshStock();
+    },
+    async copy() { toast(await copyText($('#short-text').textContent) ? '복사했어요. 메시지에 붙여 넣으세요.' : '복사하지 못했어요. 글자를 길게 눌러 복사해 주세요.'); },
+  };
+
+  view.addEventListener('click', guard(async e => {
+    const b = e.target.closest('[data-act]');
+    if (b) await actions[b.dataset.act](b);
+  }));
+
+  view.addEventListener('change', guard(async e => {
+    const t = e.target;
+    if (t.dataset.file) {
+      const file = t.files[0];
+      t.value = '';
+      if (file) await (t.dataset.file === 'photo' ? onPhoto(file) : onBarcodePhoto(file));
+    } else if (t.dataset.change) {
+      const n = Number(t.value);
+      if (t.value === '' || !Number.isInteger(n) || n < 0 || n > 99999) toast('수량은 0 이상의 숫자로 입력해 주세요.');
+      else if (t.dataset.change === 'total') await Store.setTotal(t.dataset.id, n);
+      else await Store.setBatchQty(t.dataset.id, t.dataset.batch, n);
+      await refreshStock();
+    } else if (t.id === 'f-barcode') {
+      const code = Parse.normalizeBarcode(t.value);
+      const p = await Store.findByBarcode(code);
+      const f = $('#confirm');
+      if (!f || !draft) return;
+      // 다음 칸을 누른 직후라, 화면을 다시 그리지 않고 값만 채운다 (키보드가 닫히지 않게)
+      if (p) {
+        f.elements.name.value = p.name;
+        f.elements.min.value = p.min;
+        toast(`등록된 상품이에요: ${p.name}`);
+      } else if (draft.known) f.elements.name.value = '';
+      draft.known = !!p;
+    }
+  }));
+
+  view.addEventListener('input', guard(async e => {
+    if (e.target.id === 'search') { search = e.target.value; await renderStockList(); }
+  }));
+
+  view.addEventListener('submit', guard(async e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.id === 'confirm') return saveDraft();
+    const name = f.elements.name.value.trim(), min = Number(f.elements.min.value);
+    if (!name || f.elements.min.value === '' || !Number.isInteger(min) || min < 0) return toast('이름과 최소 수량을 확인해 주세요.');
+    await Store.updateProduct(f.dataset.id, { name, min });
+    await refreshStock();
+    toast('변경했어요');
+  }));
+
+  $('#tabs').addEventListener('click', guard(async e => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    keepInputs();
+    tab = b.dataset.tab;
+    await render();
+    window.scrollTo(0, 0);
+  }));
+
+  $('#loading-skip').addEventListener('click', () => {
+    job++;
+    hideLoading();
+    if (!draft) draft = newDraft();
+    render();
+  });
+
+  Store.onExternalChange(() => { if (tab !== 'receive') render(); else updateBadges(); });
+
+  render();
+})();
+</script>
+</body>
+</html>
