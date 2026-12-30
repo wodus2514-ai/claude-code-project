@@ -8,8 +8,10 @@
   const DEFAULT_MIN = 5;
 
   let tab = 'receive';
-  let draft = null;      // 확인 화면에 떠 있는 입고 내용
-  let photo = null;      // 지금 사진(canvas). 저장하지 않는다.
+  // 등록 중인 내용. 입고(receive)와 기존 재고 추가(stock)는 서로 섞이지 않게 따로 둔다.
+  // draft.shots에 사진(canvas)이 들어 있다. 저장하지 않는다.
+  const drafts = { receive: null, stock: null };
+  let addingStock = false; // 재고 탭에서 '기존 재고 추가' 화면이 열려 있는지
   let job = 0;           // 사진 읽기 번호. 바뀌면 이전 결과는 버린다.
   let openId = null;     // 재고 목록에서 펼친 상품
   let search = '';
@@ -56,71 +58,133 @@
   const hideLoading = () => { $('#loading').hidden = true; };
   const paint = () => new Promise(r => setTimeout(r, 30)); // 무거운 계산 전에 화면을 먼저 그린다
 
-  /* ---------- 입고 ---------- */
+  /* ---------- 입고 / 기존 재고 추가 (같은 화면을 쓰고 말과 색만 다르다) ---------- */
 
-  const newDraft = () => ({ barcode: '', name: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: false, notes: {} });
+  const newDraft = () => ({ barcode: '', name: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: false, notes: {}, shots: {} });
+  const WORDS = {
+    receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요` },
+    stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님)` },
+  };
+  const isStock = () => tab === 'stock';
 
   function renderReceive() {
-    if (draft) return renderConfirm();
+    if (drafts[tab]) return renderConfirm();
     view.innerHTML = `
-      <p>과자 <b>뒷면</b>을 바코드, 유통기한, 제품명이 모두 보이게 찍어 주세요.</p>
-      <label class="btn big primary">사진 찍기<input type="file" id="cam" data-file="photo" accept="image/*" capture="environment"></label>
-      <label class="btn big">앨범에서 고르기<input type="file" id="album" data-file="photo" accept="image/*"></label>
-      <button class="btn" data-act="manual">사진 없이 직접 입력</button>
+      ${isStock() ? `<div class="banner">기존 재고 추가 — 입고가 아니에요
+        <span class="hint">매장에 이미 있던 과자를 등록해요. 오늘 입고 목록에는 나오지 않아요.</span></div>` : ''}
+      <button class="btn big primary" data-act="scan">바코드 스캔</button>
+      <p class="hint">가장 정확해요. 한 번 등록한 과자는 바코드만 찍으면 이름이 나와요. 유통기한은 다음 화면에서 가까이 찍거나 입력해요.</p>
+      <label class="btn big">뒷면 전체 사진 찍기<input type="file" id="cam" data-file="photo" accept="image/*" capture="environment"></label>
+      <div class="row"><label class="btn">앨범에서 고르기<input type="file" id="album" data-file="photo" accept="image/*"></label>
+      <button class="btn" data-act="manual">직접 입력</button></div>
+      ${isStock() ? '<button class="btn" style="margin-top:12px" data-act="stock-back">재고 목록으로 돌아가기</button>' : '<div id="today"></div>'}
       <p class="hint" style="margin-top:16px">사진은 휴대폰 안에서만 읽고 저장하지 않아요. 입력한 재고는 이 휴대폰의 이 브라우저에만 저장돼요.</p>`;
+    if (!isStock()) return renderToday();
+  }
+
+  // 사진을 고르는 중일 수 있으므로 입고 화면 전체가 아니라 이 부분만 다시 그린다
+  async function renderToday() {
+    const items = await Store.todayIncoming();
+    const box = $('#today');
+    if (!box) return;
+    const [, m, d] = today().split('-').map(Number);
+    const time = at => { const t = new Date(at); return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+    box.innerHTML = `<h2 class="section">오늘 입고 (${m}월 ${d}일)</h2>` + (items.length
+      ? `<p class="hint">${items.length}건 · 모두 ${items.reduce((s, e) => s + e.qty, 0)}개 · 밤 12시가 지나면 새로 시작해요</p>` + items.map(e => `
+        <section class="card today"><div><b>${esc(e.name)}</b><p class="hint">유통기한 ${niceDate(esc(e.expiry))}</p></div>
+          <div class="n">${e.qty}개<p class="hint">${time(e.at)}</p></div></section>`).join('')
+      : '<p class="hint">오늘 입고한 과자가 아직 없어요.</p>');
   }
 
   const note = n => n ? `<p class="${n.warn ? 'warn' : 'hint'}">${esc(n.text)}</p>` : '';
 
   function renderConfirm() {
-    const d = draft;
+    const d = drafts[tab], { whole, name, date } = d.shots;
     view.innerHTML = `
-      <form id="confirm" novalidate>
+      <form id="confirm" novalidate autocomplete="off">
+        ${isStock() ? '<div class="banner">기존 재고 추가 — 입고가 아니에요</div>' : ''}
         <p><b>내용이 맞는지 확인하고 수량을 입력해 주세요.</b></p>
-        ${photo ? '<div id="photo-slot"></div>' : ''}
+        ${whole ? '<div data-shot="whole"></div>' : ''}
         <div class="field">
           <label for="f-name">과자 이름</label>
           <input type="text" id="f-name" name="name" maxlength="60" autocomplete="off" value="${esc(d.name)}">
           ${note(d.notes.name)}
           ${d.names.length ? `<div class="chips" aria-label="이름 후보">${d.names.map(n => `<button type="button" data-act="pick-name" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
-          ${photo ? '<button type="button" class="btn" data-act="crop-name">사진에서 이름 부분 골라 읽기</button>' : ''}
+          ${name ? '<div data-shot="name"></div>' : ''}
+          <label class="btn">이름 가까이 찍기<input type="file" data-file="name" accept="image/*" capture="environment"></label>
+          <p class="hint">봉지 앞면의 큰 이름이 화면에 꽉 차게 찍어 주세요.</p>
+          ${name || whole ? '<button type="button" class="btn" data-act="crop-name">사진에서 이름 부분 골라 읽기</button>' : ''}
         </div>
         <div class="field">
           <label for="f-expiry">유통기한(소비기한)</label>
-          <input type="date" id="f-expiry" name="expiry" value="${esc(d.expiry)}">
+          <input type="text" id="f-expiry" name="expiry" inputmode="numeric" placeholder="2026.01.01" autocomplete="off" aria-describedby="expiry-check" value="${esc(d.expiry)}">
+          <p id="expiry-check" role="status" aria-live="polite"></p>
+          <p class="hint">숫자만 누르면 점은 저절로 들어가요. 예: 20260101</p>
           ${note(d.notes.expiry)}
-          ${photo ? '<button type="button" class="btn" data-act="crop-date">사진에서 날짜 부분 골라 읽기</button>' : ''}
+          ${date ? '<div data-shot="date"></div>' : ''}
+          <label class="btn">날짜 가까이 찍기<input type="file" data-file="date" accept="image/*" capture="environment"></label>
+          <p class="hint">날짜와 ‘까지’가 화면 가로를 거의 채우게, 빛이 반사되지 않게 찍어 주세요.</p>
+          ${date || whole ? '<button type="button" class="btn" data-act="crop-date">사진에서 날짜 부분 골라 읽기</button>' : ''}
         </div>
         <div class="field">
           <label for="f-barcode">바코드</label>
           <input type="text" id="f-barcode" name="barcode" inputmode="numeric" maxlength="20" autocomplete="off" value="${esc(d.barcode)}">
           ${note(d.notes.barcode)}
-          <label class="btn">바코드만 다시 찍기<input type="file" data-file="barcode" accept="image/*" capture="environment"></label>
+          <button type="button" class="btn" data-act="scan">바코드 스캔</button>
+          <label class="btn">바코드 사진으로 찍기<input type="file" data-file="barcode" accept="image/*" capture="environment"></label>
         </div>
         <div class="row field">
-          <div><label for="f-qty"><b>입고 수량</b></label>
+          <div><label for="f-qty"><b>${WORDS[tab].qty}</b></label>
             <input type="number" id="f-qty" name="qty" inputmode="numeric" min="1" step="1" value="${esc(d.qty)}"></div>
           <div><label for="f-min"><b>최소 수량</b></label>
             <input type="number" id="f-min" name="min" inputmode="numeric" min="0" step="1" value="${esc(d.min)}"></div>
         </div>
         <p class="hint">재고가 최소 수량 이하가 되면 부족 목록에 나와요.</p>
-        <button class="btn big primary" type="submit">입고 저장</button>
+        <button class="btn big primary" type="submit">${WORDS[tab].save}</button>
         <button class="btn" type="button" data-act="cancel-draft">취소</button>
       </form>`;
-    if (photo) {
-      photo.className = 'photo';
-      $('#photo-slot').append(photo);
+    for (const slot of view.querySelectorAll('[data-shot]')) {
+      const c = d.shots[slot.dataset.shot];
+      c.className = slot.dataset.shot === 'whole' ? 'photo' : 'photo small';
+      slot.append(c);
     }
+    checkExpiry(false);
+  }
+
+  /** 입력한 날짜가 맞는지 바로 아래에 보여 준다. 다 입력하기 전에는 틀렸다고 하지 않는다. */
+  function checkExpiry(finished) {
+    const input = $('#f-expiry'), out = $('#expiry-check');
+    if (!input) return null;
+    const r = Parse.parseTyped(input.value);
+    const show = r.error && (finished || input.value.replace(/\D/g, '').length >= 8);
+    input.setAttribute('aria-invalid', show ? 'true' : 'false');
+    out.innerHTML = show ? `<span class="bad">${esc(r.error)}</span>` : r.date ? dayLabel(r.date) : '';
+    out.hidden = !out.innerHTML;
+    return r;
+  }
+
+  // 점을 넣어 주되 커서 자리와 지우기를 방해하지 않는다
+  function typeExpiry(e) {
+    const input = e.target;
+    if (!/^delete/.test(e.inputType || '')) {
+      const before = input.value.slice(0, input.selectionStart).replace(/\D/g, '').length;
+      const atEnd = input.selectionStart === input.value.length;
+      input.value = Parse.formatTyping(input.value);
+      let at = input.value.length, seen = 0;
+      if (!atEnd) for (at = 0; at < input.value.length && seen < before; at++) if (/\d/.test(input.value[at])) seen++;
+      input.setSelectionRange(at, at);
+    }
+    checkExpiry(false);
   }
 
   // 화면을 다시 그리기 전에 입력하던 값을 보관
   function keepInputs() {
-    const f = $('#confirm');
+    const f = $('#confirm'), draft = drafts[tab];
     if (!f || !draft) return;
     for (const k of ['name', 'expiry', 'barcode', 'qty', 'min']) draft[k] = f.elements[k].value;
   }
 
-  async function applyBarcode(code) {
+  async function applyBarcode(draft, code) {
     draft.barcode = code;
     const p = await Store.findByBarcode(code);
     const wasKnown = draft.known;
@@ -142,7 +206,15 @@
     until: { text: '‘까지’가 붙은 날짜를 읽었어요. 사진과 같은지 확인해 주세요.' },
     label: { text: '유통기한(소비기한) 옆의 날짜를 읽었어요. 사진과 같은지 확인해 주세요.' },
     latest: { text: '‘까지’를 찾지 못해 가장 늦은 날짜로 넣었어요. 제조일이 아닌지 꼭 확인해 주세요.', warn: true },
+    unsure: { text: '글자가 또렷하지 않아 틀렸을 수 있어요. 사진과 숫자를 하나씩 꼭 비교해 주세요.', warn: true },
   };
+  function applyExpiry(d, r) {
+    d.expiry = niceDate(r.date);
+    d.notes.expiry = EXPIRY_NOTE[r.unsure || r.fixed ? 'unsure' : r.source];
+  }
+
+  // 이름을 바로잡을 때 견줄 이름들: 내가 저장한 과자 + 자주 팔리는 과자
+  const knownNames = async () => [...(await Store.list()).map(p => p.name), ...window.Snacks];
 
   async function onPhoto(file) {
     const my = ++job;
@@ -159,20 +231,18 @@
       return;
     }
     if (stale()) return;
-    photo = canvas;
-    draft = newDraft();
-    const d = draft;
+    const d = drafts[tab] = newDraft();
+    d.shots.whole = canvas;
 
     $('#loading-text').textContent = '바코드 찾는 중…';
     await paint();
-    let quarter = 0;
+    let angle = 0;
     try {
-      const { code, angle } = await Reader.readBarcode(canvas);
+      const hit = await Reader.readBarcode(canvas);
       if (stale()) return;
-      // 바코드가 글자와 직각으로 인쇄된 봉지도 있어, 날짜를 못 찾았을 때만 이만큼 돌려 다시 읽는다
-      quarter = Math.round(angle / 90) * 90;
-      if (code) await applyBarcode(code);
-      else d.notes.barcode = { text: '바코드를 읽지 못했어요. 바코드만 가까이 다시 찍거나 숫자를 입력해 주세요.', warn: true };
+      angle = hit.angle;
+      if (hit.code) await applyBarcode(d, hit.code);
+      else d.notes.barcode = { text: '바코드를 읽지 못했어요. ‘바코드 스캔’을 누르거나 숫자를 입력해 주세요.', warn: true };
     } catch (e) {
       console.warn(e);
       d.notes.barcode = { text: '바코드 인식 기능을 불러오지 못했어요. 인터넷을 확인하거나 숫자를 입력해 주세요.', warn: true };
@@ -180,20 +250,11 @@
     if (stale()) return;
 
     try {
-      const read = c => Reader.readWhole(c, today(), !d.known, m => { if (!stale()) progress(m); }, stale);
-      let r = await read(canvas);
-      if (!r.expiry && quarter && !stale()) {
-        const again = await read(Reader.rotate(canvas, -quarter));
-        if (again.expiry) r = again;
-      }
+      const r = await Reader.readPackage(canvas, angle, today(), d.known ? null : await knownNames(), m => { if (!stale()) progress(m); }, stale);
       if (stale()) return;
-      photo = r.photo;
-      if (r.expiry) {
-        d.expiry = r.expiry.date;
-        d.notes.expiry = EXPIRY_NOTE[r.expiry.source];
-      } else {
-        d.notes.expiry = { text: '날짜를 찾지 못했어요. 날짜 부분을 골라 읽거나 직접 입력해 주세요.', warn: true };
-      }
+      d.shots.whole = r.photo;
+      if (r.expiry) applyExpiry(d, r.expiry);
+      else d.notes.expiry = { text: '날짜를 찾지 못했어요. ‘날짜 가까이 찍기’를 누르거나 직접 입력해 주세요.', warn: true };
       if (!d.known) {
         // 바코드를 못 읽었어도 이미 등록한 과자 이름이 보이면 먼저 권한다
         const flat = r.text.replace(/\s/g, '');
@@ -203,7 +264,7 @@
         d.name = d.names[0] || '';
         d.notes.name = d.name
           ? { text: '사진에서 짐작한 이름이에요. 틀리면 고쳐 주세요. 한 번 저장하면 다음부터는 바코드로 자동 입력돼요.', warn: true }
-          : { text: '이름을 찾지 못했어요. 이름 부분을 골라 읽거나 직접 입력해 주세요.', warn: true };
+          : { text: '이름을 찾지 못했어요. ‘이름 가까이 찍기’를 누르거나 직접 입력해 주세요.', warn: true };
       }
     } catch (e) {
       if (stale()) return;
@@ -215,19 +276,36 @@
     window.scrollTo(0, 0);
   }
 
+  /** 카메라로 바로 스캔. 첫 화면에서 부르면 새로 등록을 시작한다. */
+  async function onScan() {
+    keepInputs();
+    const r = await Scanner.open();
+    if (!r) return;
+    if (!drafts[tab]) drafts[tab] = newDraft();
+    if (r.file) return onBarcodePhoto(r.file);
+    await gotBarcode(drafts[tab], r.code);
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  async function gotBarcode(d, code) {
+    d.notes.barcode = { text: '바코드를 읽었어요.' };
+    const p = await applyBarcode(d, code);
+    if (!p && !d.name) d.notes.name = { text: '처음 보는 바코드예요. 이름을 한 번만 넣어 두면 다음부터 자동으로 나와요.' };
+  }
+
   async function onBarcodePhoto(file) {
     const my = ++job;
     keepInputs();
+    const d = drafts[tab];
     showLoading('바코드 찾는 중…');
     await paint();
     let message;
     try {
       const { code } = await Reader.readBarcode(await Reader.loadPhoto(file));
       if (my !== job) return;
-      if (code) {
-        draft.notes.barcode = { text: '바코드를 읽었어요.' };
-        await applyBarcode(code);
-      } else message = '바코드를 읽지 못했어요. 더 가까이, 빛 반사 없이 찍어 보세요.';
+      if (code) await gotBarcode(d, code);
+      else message = '바코드를 읽지 못했어요. 더 가까이, 빛 반사 없이 찍어 보세요.';
     } catch (e) {
       console.warn(e);
       message = '바코드를 읽지 못했어요. 숫자를 직접 입력해 주세요.';
@@ -238,33 +316,59 @@
     if (message) toast(message);
   }
 
+  /** 날짜나 이름만 가까이 찍은 사진 */
+  async function onCloseUp(kind, file) {
+    keepInputs();
+    const d = drafts[tab], my = ++job;
+    showLoading('사진 여는 중…');
+    await paint();
+    let shot;
+    try {
+      shot = await Reader.loadPhoto(file, true);
+    } catch (e) {
+      if (my !== job) return;
+      hideLoading();
+      toast('이 사진은 열 수 없어요. 다시 찍어 주세요.');
+      return;
+    }
+    if (my !== job) return;
+    d.shots[kind] = shot;
+    await readPart(kind, shot, d, my);
+  }
+
   async function onCrop(kind) {
     keepInputs();
-    const box = await pickBox(kind === 'date' ? '날짜와 ‘까지’가 들어가게 손가락으로 네모를 그려 주세요' : '과자 이름만 들어가게 손가락으로 네모를 그려 주세요');
-    if (!box || !draft) return;
-    const my = ++job;
-    const d = draft;
+    const d = drafts[tab], shot = d.shots[kind] || d.shots.whole;
+    const box = await pickBox(shot, kind === 'date' ? '날짜와 ‘까지’가 들어가게 손가락으로 네모를 그려 주세요' : '과자 이름만 들어가게 손가락으로 네모를 그려 주세요');
+    if (box && drafts[tab] === d) await readPart(kind, shot, d, ++job, box);
+  }
+
+  // shot(또는 그 안의 box)에서 날짜나 이름을 읽어 d에 넣는다
+  async function readPart(kind, shot, d, my, box) {
     const stale = () => my !== job;
     const onProg = m => { if (!stale()) progress(m); };
     showLoading('글자 읽는 중…');
+    await paint();
     let message;
     try {
+      const part = box ? Reader.cut(shot, box) : shot;
       if (kind === 'date') {
-        const r = await Reader.readDateBox(photo, box, today(), onProg, stale);
+        let r = await Reader.readDateShot(part, today(), onProg, stale);
+        if (!r && box && !stale()) r = await Reader.readDateBox(shot, box, today(), onProg, stale);
         if (stale()) return;
         if (r) {
-          d.expiry = r.date;
-          d.notes.expiry = EXPIRY_NOTE[r.source];
-          message = `${niceDate(r.date)}(으)로 읽었어요`;
-        } else message = '날짜를 읽지 못했어요. 네모를 조금 더 크게 그리거나 직접 입력해 주세요.';
+          applyExpiry(d, r);
+          message = `${niceDate(r.date)}(으)로 읽었어요. 맞는지 확인해 주세요.`;
+        } else message = '날짜를 읽지 못했어요. 더 가까이 밝은 곳에서 다시 찍거나 직접 입력해 주세요.';
       } else {
-        const names = await Reader.readNameBox(photo, box, d.names, onProg, stale);
+        let names = await Reader.readNameShot(part, await knownNames(), onProg, stale);
+        if (!names.length && box && !stale()) names = await Reader.readNameBox(shot, box, d.names, onProg, stale);
         if (stale()) return;
         if (names.length) {
           d.name = names[0];
-          d.names = [...new Set([...names, ...d.names])].slice(0, 5);
-          d.notes.name = { text: '고른 부분에서 읽은 이름이에요. 틀리면 아래 후보를 누르거나 고쳐 주세요.', warn: true };
-        } else message = '이름을 읽지 못했어요. 장식 글씨는 잘 안 읽혀요. 다른 곳의 이름을 고르거나 직접 입력해 주세요.';
+          d.names = [...new Set([...names, ...d.names])].slice(0, 6);
+          d.notes.name = { text: '사진에서 읽은 이름이에요. 틀리면 아래 후보를 누르거나 고쳐 주세요.', warn: true };
+        } else message = '이름을 읽지 못했어요. 장식 글씨는 잘 안 읽혀요. 다시 찍거나 직접 입력해 주세요.';
       }
     } catch (e) {
       if (stale()) return;
@@ -278,32 +382,32 @@
 
   async function saveDraft() {
     keepInputs();
+    const draft = drafts[tab], incoming = !isStock();
     const name = draft.name.trim().replace(/\s+/g, ' ');
     const barcode = Parse.normalizeBarcode(draft.barcode);
-    const { expiry } = draft;
+    const { date: expiry, error } = checkExpiry(true);
     const qty = Number(draft.qty), min = Number(draft.min);
     const stop = (id, msg) => { toast(msg); $(id).focus(); };
 
     if (!name) return stop('#f-name', '과자 이름을 입력해 주세요.');
-    if (!$('#f-expiry').validity.valid) return stop('#f-expiry', '유통기한 날짜를 다시 확인해 주세요.');
-    if (draft.qty === '' || !Number.isInteger(qty) || qty < 1 || qty > 99999) return stop('#f-qty', '입고 수량을 1 이상으로 입력해 주세요.');
+    if (error) return stop('#f-expiry', error);
+    if (draft.qty === '' || !Number.isInteger(qty) || qty < 1 || qty > 99999) return stop('#f-qty', '수량을 1 이상으로 입력해 주세요.');
     if (draft.min === '' || !Number.isInteger(min) || min < 0 || min > 99999) return stop('#f-min', '최소 수량을 0 이상으로 입력해 주세요.');
     if (barcode && !Parse.validBarcode(barcode) && !confirm('바코드 숫자가 맞지 않는 것 같아요. 그대로 저장할까요?')) return;
     if (!expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
     if (expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
 
-    await Store.receive({ barcode, name, expiry, qty, min });
+    await Store.add({ barcode, name, expiry, qty, min, incoming });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-    draft = null;
-    photo = null;
+    drafts[tab] = null;
     render();
     window.scrollTo(0, 0);
-    toast(`${name} ${qty}개 입고했어요`);
+    toast(WORDS[tab].done(name, qty));
   }
 
   /* ---------- 사진에서 네모 고르기 ---------- */
 
-  function pickBox(text) {
+  function pickBox(photo, text) {
     const wrap = $('#crop'), c = $('#crop-canvas'), ok = $('#crop-ok');
     $('#crop-text').textContent = text;
     wrap.hidden = false;
@@ -372,7 +476,8 @@
     <button data-act="${act}" data-step="1" ${attrs} aria-label="${label} 1개 더하기">+</button>`;
 
   async function renderStock() {
-    view.innerHTML = `<input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}"><div id="list"></div>`;
+    if (addingStock) return renderReceive();
+    view.innerHTML = `<button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}"><div id="list"></div>`;
     await renderStockList();
   }
 
@@ -383,7 +488,7 @@
     const q = search.replace(/\s/g, '').toLowerCase();
     const items = all.filter(p => !q || p.name.replace(/\s/g, '').toLowerCase().includes(q) || p.barcode.includes(q));
     if (!items.length) {
-      list.innerHTML = `<p class="hint">${all.length ? '찾는 과자가 없어요.' : '아직 등록한 과자가 없어요. 입고에서 첫 과자를 등록해 주세요.'}</p>`;
+      list.innerHTML = `<p class="hint">${all.length ? '찾는 과자가 없어요.' : '아직 등록한 과자가 없어요. 매장에 이미 있는 과자는 위의 ‘기존 재고 추가’로, 새로 들어온 과자는 입고에서 등록해 주세요.'}</p>`;
       return;
     }
     list.innerHTML = items.map(p => {
@@ -466,7 +571,9 @@
   }
 
   function render() {
-    $('#title').textContent = TITLES[tab];
+    const stockMode = isStock() && addingStock;
+    $('#title').textContent = stockMode ? '기존 재고 추가' : TITLES[tab];
+    document.body.classList.toggle('stock-mode', stockMode);
     for (const b of document.querySelectorAll('#tabs button')) {
       if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
@@ -485,8 +592,11 @@
   const refreshStock = async () => { await renderStockList(); updateBadges(); };
 
   const actions = {
-    manual() { job++; photo = null; draft = newDraft(); render(); },
-    'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { draft = null; photo = null; render(); } },
+    scan: onScan,
+    manual() { job++; drafts[tab] = newDraft(); render(); },
+    'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { drafts[tab] = null; render(); } },
+    'add-stock'() { addingStock = true; render(); window.scrollTo(0, 0); },
+    'stock-back'() { addingStock = false; render(); window.scrollTo(0, 0); },
     'pick-name'(b) { $('#f-name').value = b.dataset.name; },
     'crop-name': () => onCrop('name'),
     'crop-date': () => onCrop('date'),
@@ -526,7 +636,7 @@
     if (t.dataset.file) {
       const file = t.files[0];
       t.value = '';
-      if (file) await (t.dataset.file === 'photo' ? onPhoto(file) : onBarcodePhoto(file));
+      if (file) await ({ photo: onPhoto, barcode: onBarcodePhoto }[t.dataset.file] || (f => onCloseUp(t.dataset.file, f)))(file);
     } else if (t.dataset.change) {
       const n = Number(t.value);
       if (t.value === '' || !Number.isInteger(n) || n < 0 || n > 99999) toast('수량은 0 이상의 숫자로 입력해 주세요.');
@@ -536,7 +646,7 @@
     } else if (t.id === 'f-barcode') {
       const code = Parse.normalizeBarcode(t.value);
       const p = await Store.findByBarcode(code);
-      const f = $('#confirm');
+      const f = $('#confirm'), draft = drafts[tab];
       if (!f || !draft) return;
       // 다음 칸을 누른 직후라, 화면을 다시 그리지 않고 값만 채운다 (키보드가 닫히지 않게)
       if (p) {
@@ -545,11 +655,12 @@
         toast(`등록된 상품이에요: ${p.name}`);
       } else if (draft.known) f.elements.name.value = '';
       draft.known = !!p;
-    }
+    } else if (t.id === 'f-expiry') checkExpiry(true);
   }));
 
   view.addEventListener('input', guard(async e => {
     if (e.target.id === 'search') { search = e.target.value; await renderStockList(); }
+    if (e.target.id === 'f-expiry') typeExpiry(e);
   }));
 
   view.addEventListener('submit', guard(async e => {
@@ -575,11 +686,30 @@
   $('#loading-skip').addEventListener('click', () => {
     job++;
     hideLoading();
-    if (!draft) draft = newDraft();
+    if (!drafts[tab]) drafts[tab] = newDraft();
     render();
   });
 
-  Store.onExternalChange(() => { if (tab !== 'receive') render(); else updateBadges(); });
+  // 입력하던 화면은 건드리지 않고, 목록만 새로 그린다
+  function refresh() {
+    updateBadges();
+    if (tab === 'receive') return renderToday();
+    if (tab === 'stock') return addingStock ? null : renderStockList();
+    return render();
+  }
+  Store.onExternalChange(refresh);
+
+  // 앱을 켜 둔 채 자정이 지나거나, 다음 날 다시 열었을 때 오늘 입고와 남은 날짜를 새로 계산한다
+  let shownDay = today();
+  function checkDay() {
+    if (document.hidden || shownDay === today()) return;
+    shownDay = today();
+    refresh();
+  }
+  setInterval(checkDay, 15000);
+  document.addEventListener('visibilitychange', checkDay);
+  window.addEventListener('pageshow', checkDay);
+  window.addEventListener('focus', checkDay);
 
   render();
 })();

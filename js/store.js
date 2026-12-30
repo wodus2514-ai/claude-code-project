@@ -4,6 +4,7 @@
  * (그래서 지금도 모두 async 함수로 되어 있다.)
  *
  * 상품: { id, barcode, name, min, batches: [{ id, expiry: 'YYYY-MM-DD' | '', qty }] }
+ * 입고 기록: incoming [{ id, productId, name, qty, expiry, at(밀리초) }] — 오늘 것만 남긴다.
  */
 (function () {
   'use strict';
@@ -16,20 +17,26 @@
   // 유통기한 빠른 순, 날짜 없는 묶음은 맨 뒤
   const sortBatches = p => p.batches.sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
 
-  function read() {
+  const dayOf = ms => new Date(ms).toDateString(); // 휴대폰 시간 기준 날짜
+  const isToday = e => dayOf(e.at) === dayOf(Date.now());
+
+  function readAll() {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
+    if (!raw) return { products: [], incoming: [] };
     try {
       const data = JSON.parse(raw);
-      if (Array.isArray(data.products)) return data.products;
+      // incoming이 없는 예전 데이터도 그대로 쓴다
+      if (Array.isArray(data.products)) return { products: data.products, incoming: Array.isArray(data.incoming) ? data.incoming : [] };
     } catch (e) { /* 아래에서 처리 */ }
     // 망가진 데이터를 덮어써서 잃지 않도록 따로 남겨 둔다
     localStorage.setItem(KEY + '-broken', raw);
-    return [];
+    return { products: [], incoming: [] };
   }
 
-  function write(products) {
-    localStorage.setItem(KEY, JSON.stringify({ products }));
+  const read = () => readAll().products;
+
+  function write(products, incoming = readAll().incoming) {
+    localStorage.setItem(KEY, JSON.stringify({ products, incoming: incoming.filter(isToday) }));
   }
 
   async function change(id, fn) {
@@ -51,9 +58,19 @@
       return (barcode && read().find(p => p.barcode === barcode)) || null;
     },
 
-    /** 입고. 같은 바코드(없으면 같은 이름)는 기존 상품에, 같은 유통기한은 기존 묶음에 더한다. */
-    async receive({ barcode, name, expiry, qty, min }) {
-      const products = read();
+    /** 오늘(0시부터) 입고한 기록, 최근 것부터 */
+    async todayIncoming() {
+      const { products, incoming } = readAll();
+      return incoming.filter(isToday).sort((a, b) => b.at - a.at)
+        .map(e => ({ ...e, name: (products.find(p => p.id === e.productId) || e).name }));
+    },
+
+    /**
+     * 재고에 더한다. 같은 바코드(없으면 같은 이름)는 기존 상품에, 같은 유통기한은 기존 묶음에 더한다.
+     * incoming이 true면 입고(오늘 입고 목록에 남음), false면 원래 있던 재고 등록(목록에 남지 않음)
+     */
+    async add({ barcode, name, expiry, qty, min, incoming }) {
+      const { products, incoming: log } = readAll();
       let p = barcode
         ? products.find(x => x.barcode === barcode) || products.find(x => !x.barcode && sameName(x.name, name))
         : products.find(x => sameName(x.name, name));
@@ -69,7 +86,8 @@
       if (same) same.qty = int(same.qty + int(qty));
       else p.batches.push({ id: newId(), expiry, qty: int(qty) });
       sortBatches(p);
-      write(products);
+      if (incoming) log.push({ id: newId(), productId: p.id, name, qty: int(qty), expiry, at: Date.now() });
+      write(products, log);
     },
 
     async updateProduct(id, { name, min }) {

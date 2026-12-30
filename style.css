@@ -23,7 +23,7 @@ label.btn input{position:absolute;width:1px;height:1px;min-height:0;opacity:0}
 .row>*{flex:1;min-width:0}
 .field{margin-bottom:16px}
 .field>label{display:block;font-weight:600;margin-bottom:4px}
-input[type=text],input[type=number],input[type=date],input[type=search]{width:100%;padding:10px 12px;border:1px solid #a8a29e;background:#fff;color:var(--ink)}
+input[type=text],input[type=number],input[type=search]{width:100%;padding:10px 12px;border:1px solid #a8a29e;background:#fff;color:var(--ink)}
 .field .btn,.field>p{margin-top:8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .chips button{border:1px solid var(--main);background:#fff;color:var(--main);padding:6px 14px;overflow-wrap:anywhere}
@@ -52,3 +52,25 @@ progress{width:100%;margin-bottom:8px}
 #crop-canvas{touch-action:none;display:block}
 .crop-buttons{display:flex;gap:8px;width:100%;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:20;background:#1c1917;color:#fff;border-radius:10px;padding:14px;text-align:center}
+
+/* 기존 재고 추가 화면은 입고(초록)와 헷갈리지 않게 파란색 */
+body.stock-mode{--main:#1d4ed8}
+.banner{border:2px solid var(--main);border-radius:12px;background:#fff;color:var(--main);font-weight:600;padding:12px 14px;margin-bottom:16px}
+.banner .hint{display:block;font-weight:400}
+.btn.stock-add{border:2px solid #1d4ed8;color:#1d4ed8;margin-bottom:12px}
+h2.section{margin:24px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
+.today{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;margin-bottom:8px}
+.today div{min-width:0}
+.today b{overflow-wrap:anywhere}
+.today .n{flex:none;font-weight:700;font-size:20px;text-align:right}
+.today .hint{margin:0}
+.photo.small{max-height:140px;margin:8px 0 0}
+input[aria-invalid=true]{border:2px solid var(--bad)}
+#scan{background:#000;color:#fff;justify-content:flex-end}
+#scan-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#scan-guide{position:absolute;left:7%;right:7%;top:26%;height:26%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 200vmax rgba(0,0,0,.45);pointer-events:none}
+#scan.found #scan-guide{border-color:#4ade80;border-width:6px}
+#scan{overflow:hidden}
+#scan-text{position:relative;width:100%;padding:0 20px;margin:0 0 12px;text-align:center;font-weight:600}
+#scan-torch{position:relative;width:auto;margin-bottom:12px}
+.scan-buttons{position:relative;display:flex;gap:8px;width:100%;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
