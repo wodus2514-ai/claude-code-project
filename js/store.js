@@ -3,7 +3,8 @@
  * 나중에 여러 명이 함께 쓰려면 이 파일의 read/write와 함수들을 서버용으로 바꾸면 된다.
  * (그래서 지금도 모두 async 함수로 되어 있다.)
  *
- * 상품: { id, barcode, name, min, batches: [{ id, expiry: 'YYYY-MM-DD' | '', qty }] }
+ * 상품: { id, barcode, name, min, category, batches: [{ id, expiry: 'YYYY-MM-DD' | '', qty }] }
+ *   category가 없는 예전 상품은 읽을 때 이름으로 짐작한다 (category.js)
  * 입고 기록: incoming [{ id, productId, name, qty, expiry, at(밀리초) }] — 오늘 것만 남긴다.
  */
 (function () {
@@ -34,6 +35,12 @@
   }
 
   const read = () => readAll().products;
+  const withCategory = p => p && { ...p, category: Category.of(p) };
+
+  // 같은 바코드, 없으면 같은 이름의 상품
+  const findMatch = (products, barcode, name) => (barcode
+    ? products.find(x => x.barcode === barcode) || products.find(x => !x.barcode && sameName(x.name, name))
+    : products.find(x => sameName(x.name, name)));
 
   function write(products, incoming = readAll().incoming) {
     localStorage.setItem(KEY, JSON.stringify({ products, incoming: incoming.filter(isToday) }));
@@ -51,11 +58,16 @@
     total,
 
     async list() {
-      return read().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+      return read().map(withCategory).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     },
 
     async findByBarcode(barcode) {
-      return (barcode && read().find(p => p.barcode === barcode)) || null;
+      return withCategory(barcode && read().find(p => p.barcode === barcode)) || null;
+    },
+
+    /** 이 바코드·이름으로 저장하면 들어갈 품목: 이미 있는 상품이면 그 품목, 아니면 이름으로 짐작 */
+    async categoryFor({ barcode, name }) {
+      return Category.of({ ...findMatch(read(), barcode, name), name });
     },
 
     /** 오늘(0시부터) 입고한 기록, 최근 것부터 */
@@ -68,12 +80,11 @@
     /**
      * 재고에 더한다. 같은 바코드(없으면 같은 이름)는 기존 상품에, 같은 유통기한은 기존 묶음에 더한다.
      * incoming이 true면 입고(오늘 입고 목록에 남음), false면 원래 있던 재고 등록(목록에 남지 않음)
+     * category는 직접 고른 품목. 비어 있으면 저장된 품목을 그대로 두고, 그것도 없으면 이름으로 짐작한다.
      */
-    async add({ barcode, name, expiry, qty, min, incoming }) {
+    async add({ barcode, name, category, expiry, qty, min, incoming }) {
       const { products, incoming: log } = readAll();
-      let p = barcode
-        ? products.find(x => x.barcode === barcode) || products.find(x => !x.barcode && sameName(x.name, name))
-        : products.find(x => sameName(x.name, name));
+      let p = findMatch(products, barcode, name);
       if (!p) {
         p = { id: newId(), barcode, name, min: int(min), batches: [] };
         products.push(p);
@@ -81,6 +92,7 @@
       if (barcode) p.barcode = barcode;
       p.name = name;
       p.min = int(min);
+      p.category = category || Category.of(p);
       p.batches = p.batches.filter(b => b.qty > 0);
       const same = p.batches.find(b => b.expiry === expiry);
       if (same) same.qty = int(same.qty + int(qty));
@@ -90,8 +102,12 @@
       write(products, log);
     },
 
-    async updateProduct(id, { name, min }) {
-      return change(id, p => { p.name = name; p.min = int(min); });
+    async updateProduct(id, { name, min, category }) {
+      return change(id, p => {
+        p.name = name;
+        p.min = int(min);
+        if (category) p.category = category;
+      });
     },
 
     /** 총 수량을 맞춘다. 줄일 때는 유통기한이 빠른 것부터, 늘릴 때는 남아 있는 가장 빠른 묶음에. */

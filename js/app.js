@@ -10,11 +10,15 @@
   let tab = 'receive';
   // 등록 중인 내용. 입고(receive)와 기존 재고 추가(stock)는 서로 섞이지 않게 따로 둔다.
   // draft.shots에 사진(canvas)이 들어 있다. 저장하지 않는다.
+  // draft.category는 직접 고른 품목(비어 있으면 자동), draft.known은 바코드로 찾은 상품의 id.
   const drafts = { receive: null, stock: null };
   let addingStock = false; // 재고 탭에서 '기존 재고 추가' 화면이 열려 있는지
   let job = 0;           // 사진 읽기 번호. 바뀌면 이전 결과는 버린다.
   let openId = null;     // 재고 목록에서 펼친 상품
   let search = '';
+  let filter = '';       // 재고 목록에서 고른 품목. 비어 있으면 전체
+  const folded = new Set();         // 접어 둔 품목
+  const foldedInSearch = new Set(); // 찾는 동안만 쓰는 접힘. 찾기 시작하면 모두 펼친다
 
   // 사용자 입력과 OCR 글자는 화면에 넣기 전에 반드시 esc를 거친다
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -60,7 +64,7 @@
 
   /* ---------- 입고 / 기존 재고 추가 (같은 화면을 쓰고 말과 색만 다르다) ---------- */
 
-  const newDraft = () => ({ barcode: '', name: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: false, notes: {}, shots: {} });
+  const newDraft = () => ({ barcode: '', name: '', category: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: '', notes: {}, shots: {} });
   const WORDS = {
     receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요` },
     stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님)` },
@@ -96,6 +100,19 @@
       : '<p class="hint">오늘 입고한 과자가 아직 없어요.</p>');
   }
 
+  const categoryPicker = selected => `<div class="picks" role="radiogroup" aria-label="품목">${Category.names.map(c =>
+    `<label><input type="radio" name="category" value="${c}"${c === selected ? ' checked' : ''}><span>${c}</span></label>`).join('')}</div>`;
+
+  /** 직접 고르지 않았으면 이름과 바코드에 맞는 품목을 골라 둔다 */
+  async function suggestCategory() {
+    const f = $('#confirm'), d = drafts[tab];
+    if (!f || !d || d.category) return;
+    const name = f.elements.name.value, code = f.elements.barcode.value;
+    const c = await Store.categoryFor({ barcode: Parse.normalizeBarcode(code), name: name.trim() });
+    // 기다리는 사이에 직접 골랐거나 이름이 바뀌었으면 그대로 둔다
+    if (!d.category && f.elements.name.value === name && f.elements.barcode.value === code) f.elements.category.value = c;
+  }
+
   const note = n => n ? `<p class="${n.warn ? 'warn' : 'hint'}">${esc(n.text)}</p>` : '';
 
   function renderConfirm() {
@@ -114,6 +131,10 @@
           <label class="btn">이름 가까이 찍기<input type="file" data-file="name" accept="image/*" capture="environment"></label>
           <p class="hint">봉지 앞면의 큰 이름이 화면에 꽉 차게 찍어 주세요.</p>
           ${name || whole ? '<button type="button" class="btn" data-act="crop-name">사진에서 이름 부분 골라 읽기</button>' : ''}
+        </div>
+        <div class="field"><b>품목</b>
+          ${categoryPicker(d.category)}
+          <p class="hint">이름을 보고 자동으로 골라요. 틀리면 눌러서 바꿔 주세요.</p>
         </div>
         <div class="field">
           <label for="f-expiry">유통기한(소비기한)</label>
@@ -149,6 +170,7 @@
       slot.append(c);
     }
     checkExpiry(false);
+    return suggestCategory();
   }
 
   /** 입력한 날짜가 맞는지 바로 아래에 보여 준다. 다 입력하기 전에는 틀렸다고 하지 않는다. */
@@ -184,11 +206,18 @@
     for (const k of ['name', 'expiry', 'barcode', 'qty', 'min']) draft[k] = f.elements[k].value;
   }
 
+  // 다른 상품이 되면 앞 상품에서 고른 품목은 버린다. 등록된 상품은 저장된 품목을 쓴다.
+  function setKnown(draft, p) {
+    const id = p ? p.id : '';
+    if (id !== draft.known) draft.category = '';
+    draft.known = id;
+  }
+
   async function applyBarcode(draft, code) {
     draft.barcode = code;
     const p = await Store.findByBarcode(code);
     const wasKnown = draft.known;
-    draft.known = !!p;
+    setKnown(draft, p);
     if (p) {
       draft.name = p.name;
       draft.min = String(p.min);
@@ -397,7 +426,7 @@
     if (!expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
     if (expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
 
-    await Store.add({ barcode, name, expiry, qty, min, incoming });
+    await Store.add({ barcode, name, category: draft.category, expiry, qty, min, incoming });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     drafts[tab] = null;
     render();
@@ -481,43 +510,62 @@
     await renderStockList();
   }
 
+  const grouped = items => Category.names
+    .map(name => ({ name, items: items.filter(p => p.category === name) }))
+    .filter(g => g.items.length);
+  const query = () => search.replace(/\s/g, '').toLowerCase();
+  const foldedNow = () => (query() ? foldedInSearch : folded);
+
   async function renderStockList() {
     const all = await Store.list();
     const list = $('#list');
     if (!list) return;
-    const q = search.replace(/\s/g, '').toLowerCase();
+    const q = query();
     const items = all.filter(p => !q || p.name.replace(/\s/g, '').toLowerCase().includes(q) || p.barcode.includes(q));
     if (!items.length) {
       list.innerHTML = `<p class="hint">${all.length ? '찾는 과자가 없어요.' : '아직 등록한 과자가 없어요. 매장에 이미 있는 과자는 위의 ‘기존 재고 추가’로, 새로 들어온 과자는 입고에서 등록해 주세요.'}</p>`;
       return;
     }
-    list.innerHTML = items.map(p => {
-      const sum = Store.total(p);
-      const live = p.batches.filter(b => b.qty > 0);
-      const open = openId === p.id;
-      const id = `data-id="${esc(p.id)}"`;
-      return `<section class="card">
-        <h2>${esc(p.name)}</h2>
-        <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : '재고 없음'}${sum <= p.min ? ' <span class="bad">부족</span>' : ''}</p>
-        <div class="qty">${qtyControl('total', id, sum, '전체')}
-          <button class="btn" style="flex:1;font-size:16px" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
-        ${open ? `<div class="detail">
-          <p class="hint">위 수량을 줄이면 유통기한이 빠른 것부터 빠져요.</p>
-          ${p.batches.map(b => {
-            const ids = `${id} data-batch="${esc(b.id)}"`;
-            return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
-              <div class="qty">${qtyControl('batch', ids, b.qty, niceDate(esc(b.expiry)))}
-              <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div></div>`;
-          }).join('')}
-          <form data-form="product" ${id} class="batch">
-            <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(p.name)}"></label></div>
-            <div class="field"><label>최소 수량<input type="number" name="min" inputmode="numeric" min="0" step="1" value="${p.min}"></label></div>
-            <p class="hint">바코드 ${esc(p.barcode) || '없음'}</p>
-            <div class="row"><button class="btn danger" type="button" data-act="del-product" ${id}>과자 삭제</button><button class="btn primary">변경 저장</button></div>
-          </form></div>` : ''}
-      </section>`;
-    }).join('');
+    const groups = grouped(items);
+    if (!groups.some(g => g.name === filter)) filter = ''; // 고른 품목이 비면 전체로
+    const chip = (value, text, n) => `<button data-act="filter" data-category="${value}" aria-pressed="${filter === value}">${text} ${n}</button>`;
+    list.innerHTML = `<div class="filters" role="group" aria-label="품목 골라 보기">${chip('', '전체', items.length)}${groups.map(g => chip(g.name, g.name, g.items.length)).join('')}</div>`
+      + groups.filter(g => !filter || g.name === filter).map(g => {
+        const shut = foldedNow().has(g.name);
+        return `<section class="group" data-category="${g.name}">
+          <h2><button class="group-head" data-act="fold" data-category="${g.name}" aria-expanded="${!shut}"><span>${g.name}</span>
+            <span class="count">${g.items.length}종 · ${g.items.reduce((s, p) => s + Store.total(p), 0)}개</span></button></h2>
+          ${shut ? '' : productCards(g.items)}</section>`;
+      }).join('');
   }
+
+  const productCards = items => items.map(p => {
+    const sum = Store.total(p);
+    const live = p.batches.filter(b => b.qty > 0);
+    const open = openId === p.id;
+    const id = `data-id="${esc(p.id)}"`;
+    return `<section class="card">
+      <h3>${esc(p.name)}</h3>
+      <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : '재고 없음'}${sum <= p.min ? ' <span class="bad">부족</span>' : ''}</p>
+      <div class="qty">${qtyControl('total', id, sum, '전체')}
+        <button class="btn" style="flex:1;font-size:16px" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
+      ${open ? `<div class="detail">
+        <p class="hint">위 수량을 줄이면 유통기한이 빠른 것부터 빠져요.</p>
+        ${p.batches.map(b => {
+          const ids = `${id} data-batch="${esc(b.id)}"`;
+          return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
+            <div class="qty">${qtyControl('batch', ids, b.qty, niceDate(esc(b.expiry)))}
+            <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div></div>`;
+        }).join('')}
+        <form data-form="product" ${id} class="batch">
+          <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(p.name)}"></label></div>
+          <div class="field"><b>품목</b>${categoryPicker(p.category)}</div>
+          <div class="field"><label>최소 수량<input type="number" name="min" inputmode="numeric" min="0" step="1" value="${p.min}"></label></div>
+          <p class="hint">바코드 ${esc(p.barcode) || '없음'}</p>
+          <div class="row"><button class="btn danger" type="button" data-act="del-product" ${id}>과자 삭제</button><button class="btn primary">변경 저장</button></div>
+        </form></div>` : ''}
+    </section>`;
+  }).join('');
 
   /* ---------- 부족 / 유통기한 ---------- */
 
@@ -532,7 +580,8 @@
     if (tab !== 'short') return;
     if (!items.length) { view.innerHTML = '<p class="hint">부족한 과자가 없어요.</p>'; return; }
     const [, m, d] = today().split('-').map(Number);
-    const text = `[과자 재고 부족] ${m}월 ${d}일\n` + items.map(p => `- ${p.name}: ${Store.total(p)}개 남음 (최소 ${p.min}개)`).join('\n');
+    const text = `[과자 재고 부족] ${m}월 ${d}일` + grouped(items).map(g => `\n\n■ ${g.name}\n`
+      + g.items.map(p => `- ${p.name}: ${Store.total(p)}개 남음 (최소 ${p.min}개)`).join('\n')).join('');
     view.innerHTML = `<p>아래 내용을 복사해서 사장님께 보내세요.</p><pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>`;
   }
 
@@ -597,7 +646,17 @@
     'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { drafts[tab] = null; render(); } },
     'add-stock'() { addingStock = true; render(); window.scrollTo(0, 0); },
     'stock-back'() { addingStock = false; render(); window.scrollTo(0, 0); },
-    'pick-name'(b) { $('#f-name').value = b.dataset.name; },
+    'pick-name'(b) { $('#f-name').value = b.dataset.name; return suggestCategory(); },
+    filter(b) {
+      filter = b.dataset.category;
+      foldedNow().delete(filter); // 접어 둔 품목을 고르면 펼쳐서 보여 준다
+      return renderStockList();
+    },
+    fold(b) {
+      const set = foldedNow(), c = b.dataset.category;
+      if (!set.delete(c)) set.add(c);
+      return renderStockList();
+    },
     'crop-name': () => onCrop('name'),
     'crop-date': () => onCrop('date'),
     async toggle(b) { openId = openId === b.dataset.id ? null : b.dataset.id; await renderStockList(); },
@@ -629,6 +688,12 @@
   view.addEventListener('click', guard(async e => {
     const b = e.target.closest('[data-act]');
     if (b) await actions[b.dataset.act](b);
+    // change와 달리 click은 이미 골라진 품목을 다시 눌러도 온다. 그것도 직접 고른 것으로 친다.
+    if (e.target.name === 'category') {
+      const f = e.target.form;
+      if (f.id === 'confirm') drafts[tab].category = e.target.value;
+      else f.dataset.category = e.target.value;
+    }
   }));
 
   view.addEventListener('change', guard(async e => {
@@ -654,12 +719,19 @@
         f.elements.min.value = p.min;
         toast(`등록된 상품이에요: ${p.name}`);
       } else if (draft.known) f.elements.name.value = '';
-      draft.known = !!p;
+      setKnown(draft, p);
+      await suggestCategory();
     } else if (t.id === 'f-expiry') checkExpiry(true);
   }));
 
   view.addEventListener('input', guard(async e => {
-    if (e.target.id === 'search') { search = e.target.value; await renderStockList(); }
+    if (e.target.id === 'search') {
+      search = e.target.value;
+      filter = ''; // 찾기는 모든 품목에서
+      foldedInSearch.clear();
+      await renderStockList();
+    }
+    if (e.target.id === 'f-name') await suggestCategory();
     if (e.target.id === 'f-expiry') typeExpiry(e);
   }));
 
@@ -669,9 +741,13 @@
     if (f.id === 'confirm') return saveDraft();
     const name = f.elements.name.value.trim(), min = Number(f.elements.min.value);
     if (!name || f.elements.min.value === '' || !Number.isInteger(min) || min < 0) return toast('이름과 최소 수량을 확인해 주세요.');
-    await Store.updateProduct(f.dataset.id, { name, min });
+    const category = async () => ((await Store.list()).find(p => p.id === f.dataset.id) || {}).category;
+    const before = await category();
+    await Store.updateProduct(f.dataset.id, { name, min, category: f.dataset.category });
+    const after = await category();
+    if (after !== before) folded.delete(after); // 옮겨 간 품목이 접혀 있으면 펼친다
     await refreshStock();
-    toast('변경했어요');
+    toast(after !== before ? `‘${after}’ 품목으로 옮겼어요` : '변경했어요');
   }));
 
   $('#tabs').addEventListener('click', guard(async e => {

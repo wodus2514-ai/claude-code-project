@@ -4,7 +4,7 @@
 body{margin:0;word-break:keep-all;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-text-size-adjust:100%}
 header{background:var(--main);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
 h1{margin:0;font-size:20px}
-h2{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}
+h2,h3{font-size:18px;margin:0 0 4px;overflow-wrap:anywhere}
 main{padding:16px 16px calc(96px + env(safe-area-inset-bottom));max-width:640px;margin:auto}
 p{margin:0 0 8px}
 .hint{color:var(--sub);font-size:15px}
@@ -74,3 +74,20 @@ input[aria-invalid=true]{border:2px solid var(--bad)}
 #scan-text{position:relative;width:100%;padding:0 20px;margin:0 0 12px;text-align:center;font-weight:600}
 #scan-torch{position:relative;width:auto;margin-bottom:12px}
 .scan-buttons{position:relative;display:flex;gap:8px;width:100%;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+
+/* 품목 */
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin-top:4px}
+.picks label{position:relative;display:block}
+.picks input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.picks span{display:flex;align-items:center;justify-content:center;min-height:52px;padding:6px 4px;border:1px solid #a8a29e;border-radius:10px;background:#fff;font-weight:600;text-align:center}
+.picks input:checked+span{background:var(--main);border-color:var(--main);color:#fff}
+.picks input:focus-visible+span{outline:3px solid #65a30d;outline-offset:1px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters button{min-height:44px;padding:6px 14px;border:1px solid var(--line);border-radius:22px;background:#fff;color:var(--ink);font-size:16px;font-weight:600}
+.filters button[aria-pressed=true]{background:var(--main);border-color:var(--main);color:#fff}
+.group{margin-bottom:20px}
+.group>h2{margin-bottom:8px}
+.group-head{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border:0;background:#e2e8df;color:var(--main);font-size:19px;font-weight:700;text-align:left}
+.group-head .count{margin-left:auto;color:var(--ink);font-size:16px;font-weight:600}
+.group-head::after{content:"";width:9px;height:9px;margin:0 4px;border:solid var(--main);border-width:0 3px 3px 0;transform:rotate(-45deg)}
+.group-head[aria-expanded=true]::after{transform:translateY(-3px) rotate(45deg)}
