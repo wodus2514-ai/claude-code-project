@@ -12,13 +12,18 @@
   // draft.shots에 사진(canvas)이 들어 있다. 저장하지 않는다.
   // draft.category는 직접 고른 품목(비어 있으면 자동), draft.known은 바코드로 찾은 상품의 id.
   const drafts = { receive: null, stock: null };
-  let addingStock = false; // 재고 탭에서 '기존 재고 추가' 화면이 열려 있는지
+  let screen = 'list';   // 재고 탭 안의 화면. list, add(기존 재고 추가), count(실사), review(실사 확인), sales(판매 추정)
   let job = 0;           // 사진 읽기 번호. 바뀌면 이전 결과는 버린다.
   let openId = null;     // 재고 목록에서 펼친 상품
   let search = '';
   let filter = '';       // 재고 목록에서 고른 품목. 비어 있으면 전체
   const folded = new Set();         // 접어 둔 품목
   const foldedInSearch = new Set(); // 찾는 동안만 쓰는 접힘. 찾기 시작하면 모두 펼친다
+  let countFilter = '';  // 실사 화면에서 고른 품목
+  let discarding = '';   // 폐기 수량을 입력하는 중인 묶음의 id
+  let period = 'day';    // 판매 추정 기간
+  const HISTORY_STEP = 20;
+  let historyShown = HISTORY_STEP;
 
   // 사용자 입력과 OCR 글자는 화면에 넣기 전에 반드시 esc를 거친다
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -505,8 +510,13 @@
     <button data-act="${act}" data-step="1" ${attrs} aria-label="${label} 1개 더하기">+</button>`;
 
   async function renderStock() {
-    if (addingStock) return renderReceive();
-    view.innerHTML = `<button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}"><div id="list"></div>`;
+    if (screen !== 'list') return { add: renderReceive, count: renderCount, review: renderReview, sales: renderSales }[screen]();
+    const n = Object.keys((await Store.countDraft()).items).length;
+    if (!isStock() || screen !== 'list') return;
+    view.innerHTML = `<div class="row stock-top"><button class="btn primary" data-act="open-count">재고 실사${n ? `<small>이어서 하기 · ${n}종 입력함</small>` : '<small>남은 개수 세기</small>'}</button>
+      <button class="btn" data-act="open-sales">판매 추정<small>몇 개 팔렸나</small></button></div>
+      <button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}">
+      <p class="hint">아래에서 +/−나 숫자로 고치는 것은 바로잡기예요. 판매로 세지 않아요. 판매는 ‘재고 실사’로 계산해요.</p><div id="list"></div>`;
     await renderStockList();
   }
 
@@ -555,8 +565,9 @@
           const ids = `${id} data-batch="${esc(b.id)}"`;
           return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
             <div class="qty">${qtyControl('batch', ids, b.qty, niceDate(esc(b.expiry)))}
-            <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div></div>`;
+            <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div>${discardControl(p.id, b)}</div>`;
         }).join('')}
+        <p class="hint">버린 과자는 ‘폐기’로 남겨 주세요. ‘삭제’는 잘못 등록한 것을 지울 때 써요.</p>
         <form data-form="product" ${id} class="batch">
           <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(p.name)}"></label></div>
           <div class="field"><b>품목</b>${categoryPicker(p.category)}</div>
@@ -567,11 +578,171 @@
     </section>`;
   }).join('');
 
+  /** 폐기 단추. 누르면 수량을 확인하는 칸이 나온다 */
+  function discardControl(productId, b) {
+    if (b.qty < 1) return '';
+    const ids = `data-id="${esc(productId)}" data-batch="${esc(b.id)}"`;
+    if (discarding !== b.id) return `<button class="btn discard" data-act="discard" ${ids}>폐기</button>`;
+    return `<form data-form="discard" ${ids} class="discard-box" novalidate>
+      <label>폐기할 수량 (이 묶음 ${b.qty}개)<input type="text" name="qty" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${b.qty}"></label>
+      <p class="hint">재고에서 빠지고, 판매로 세지 않아요.</p>
+      <div class="row"><button class="btn" type="button" data-act="discard-cancel">취소</button><button class="btn danger">폐기 저장</button></div></form>`;
+  }
+
+  /* ---------- 재고 실사 ---------- */
+
+  const backButton = '<button class="btn" data-act="stock-back">재고 목록으로 돌아가기</button>';
+  const niceDay = ms => { const d = new Date(ms); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+  const niceTime = ms => { const d = new Date(ms); return `${niceDay(ms)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const sumBy = (items, f) => items.reduce((s, x) => s + f(x), 0);
+
+  async function renderCount() {
+    const all = await Store.list(), draft = await Store.countDraft();
+    if (!isStock() || screen !== 'count') return;
+    if (!all.length) { view.innerHTML = `<p>아직 등록한 과자가 없어요. 먼저 재고를 등록해 주세요.</p>${backButton}`; return; }
+    const groups = grouped(all), n = Object.keys(draft.items).length;
+    if (!groups.some(g => g.name === countFilter)) countFilter = '';
+    const chip = (value, text, k) => `<button data-act="count-filter" data-category="${value}" aria-pressed="${countFilter === value}">${text} ${k}</button>`;
+    view.innerHTML = `
+      <p><b>매장에 남은 개수를 세어 넣어 주세요.</b></p>
+      <p class="hint">기록과 같으면 ‘그대로’만 누르세요. 안 센 과자는 바뀌지 않아요. 새로 들어온 과자는 입고, 버린 과자는 폐기로 먼저 등록해야 판매가 맞게 나와요.</p>
+      ${n && !sameDay(draft.startedAt) ? `<p class="warn">${niceDay(draft.startedAt)}에 입력하던 실사예요. 그 뒤에 팔렸을 수 있으니, 오래됐으면 지우고 다시 세어 주세요.</p>` : ''}
+      <div class="filters" role="group" aria-label="품목 골라 보기">${chip('', '전체', all.length)}${groups.map(g => chip(g.name, g.name, g.items.length)).join('')}</div>
+      ${groups.filter(g => !countFilter || g.name === countFilter).map(g => `<section class="group"><h2 class="group-title">${g.name}</h2>
+        ${g.items.map(p => countCard(p, draft.items[p.id])).join('')}</section>`).join('')}
+      ${backButton}
+      <button class="btn danger" id="count-clear" style="margin-top:8px" data-act="count-clear">입력 모두 지우기</button>
+      <div class="count-bar"><span id="count-n" role="status"></span><button class="btn primary" id="count-review" data-act="count-review">확인하고 저장</button></div>`;
+    showCounted(n);
+  }
+  const sameDay = ms => new Date(ms).toDateString() === new Date().toDateString();
+
+  function countCard(p, c) {
+    const sum = Store.total(p), name = esc(p.name);
+    return `<section class="card count" data-id="${esc(p.id)}" data-system="${sum}">
+      <h3>${name}</h3>
+      <p class="hint">기록 <b>${sum}개</b> · ${p.countedAt ? `지난 실사 ${niceDay(p.countedAt)}` : '실사한 적 없음'}</p>
+      <div class="qty"><button data-act="count-step" data-step="-1" aria-label="${name} 1개 빼기">−</button>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" data-count placeholder="${sum}" value="${c ? c.value : ''}" aria-label="${name} 남은 개수">
+        <button data-act="count-step" data-step="1" aria-label="${name} 1개 더하기">+</button>
+        ${countState(sum, c)}</div></section>`;
+  }
+
+  /** 카드 오른쪽 단추와 아래 설명 */
+  function countState(sum, c) {
+    const btn = (act, text) => `<button class="btn count-btn" data-act="${act}">${text}</button>`;
+    if (!c) return `${btn('count-same', '그대로')}<p class="count-note hint">아직 안 셌어요</p>`;
+    if (c.changed) return `${btn('count-keep', '맞아요')}<p class="count-note bad">센 뒤에 재고 기록이 ${c.system}개 → ${sum}개로 바뀌었어요. 다시 세어 보고, 넣은 개수가 맞으면 ‘맞아요’를 눌러 주세요.</p>`;
+    const diff = sum - c.value;
+    return btn('count-drop', '지우기') + (diff > 0 ? `<p class="count-note sold">${diff}개 줄었어요 → 판매 추정</p>`
+      : diff < 0 ? `<p class="count-note warn">${-diff}개 더 많아요 → 재고만 바로잡아요</p>`
+        : '<p class="count-note ok">기록과 같아요</p>');
+  }
+
+  function showCounted(n) {
+    $('#count-n').textContent = n ? `${n}종 셌어요` : '아직 센 과자가 없어요';
+    $('#count-review').disabled = !n;
+    $('#count-clear').hidden = !n;
+  }
+
+  /** 센 개수를 바로 저장해 두고 그 카드만 다시 그린다 (키보드가 닫히지 않게 입력칸은 그대로 둔다) */
+  async function setCount(card, value) {
+    const system = Number(card.dataset.system);
+    await Store.setCount(card.dataset.id, value, system);
+    card.querySelectorAll('.count-btn,.count-note').forEach(x => x.remove());
+    card.querySelector('.qty').insertAdjacentHTML('beforeend', countState(system, value === null ? null : { value, system }));
+    const n = Object.keys((await Store.countDraft()).items).length;
+    if ($('#count-n')) showCounted(n);
+  }
+  const countInput = card => card.querySelector('[data-count]');
+
+  async function renderReview() {
+    const all = await Store.list(), { items } = await Store.countDraft();
+    if (!isStock() || screen !== 'review') return;
+    const rows = all.filter(p => items[p.id]).map(p => ({ name: p.name, system: Store.total(p), ...items[p.id] }));
+    if (!rows.length) { screen = 'count'; return render(); }
+    const ready = rows.filter(x => !x.changed), changed = rows.filter(x => x.changed);
+    const less = ready.filter(x => x.value < x.system), more = ready.filter(x => x.value > x.system);
+    const same = ready.length - less.length - more.length;
+    const part = (title, list, hint, f) => (list.length ? `<section class="card"><h2>${title}</h2><p class="hint">${hint}</p>${list.map(x =>
+      `<div class="line"><span>${esc(x.name)}</span><b>${f(x)}</b></div>`).join('')}</section>` : '');
+    view.innerHTML = `
+      <p><b>저장하기 전에 확인해 주세요.</b></p>
+      ${part(`판매 추정 ${sumBy(less, x => x.system - x.value)}개`, less, '줄어든 만큼 팔린 것으로 봐요. 유통기한이 빠른 것부터 빠져요.', x => `${x.system} → ${x.value} <span class="sold">−${x.system - x.value}</span>`)}
+      ${part('기록보다 많은 것', more, '재고만 바로잡고, 판매에서 빼지 않아요.', x => `${x.system} → ${x.value} <span class="warn">+${x.value - x.system}</span>`)}
+      ${part('이번 저장에서 빠지는 것', changed, '센 뒤에 재고 기록이 바뀌었어요. 돌아가서 다시 세어 주세요.', x => `입력 ${x.value}`)}
+      <p>${same ? `기록과 같은 것 ${same}종. ` : ''}${all.length > rows.length ? `안 센 것 ${all.length - rows.length}종은 바뀌지 않아요.` : '모든 과자를 셌어요.'}</p>
+      <button class="btn big primary" data-act="count-save"${ready.length ? '' : ' disabled'}>실사 저장</button>
+      <button class="btn" data-act="open-count">돌아가서 고치기</button>`;
+  }
+
+  /* ---------- 판매 추정 ---------- */
+
+  const PERIODS = { day: '오늘', week: '최근 7일', month: '이번 달' };
+  function periodStart() {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), period === 'month' ? 1 : d.getDate() - (period === 'week' ? 6 : 0)).getTime();
+  }
+  const outOf = e => -sumBy(e.moves, m => m.qty); // 폐기 수량
+  const sold = x => Math.max(0, x.system - x.counted);
+
+  /** 같은 상품끼리 더해 많은 것부터. rows: [{ productId, name, deleted, qty, at, prevAt }] */
+  function byProduct(rows) {
+    const map = new Map();
+    for (const x of rows) {
+      const t = map.get(x.productId);
+      if (!t) map.set(x.productId, { ...x });
+      else {
+        t.qty += x.qty;
+        if (x.prevAt !== undefined) t.prevAt = Math.min(t.prevAt, x.prevAt);
+        t.at = Math.max(t.at, x.at);
+      }
+    }
+    return [...map.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'ko'));
+  }
+  const nameOf = x => esc(x.name) + (x.deleted ? ' <span class="hint">(삭제한 과자)</span>' : '');
+
+  async function renderSales() {
+    const log = await Store.history();
+    if (!isStock() || screen !== 'sales') return;
+    const from = periodStart(), live = log.filter(e => !e.undone && e.at >= from);
+    const counts = live.filter(e => e.type === 'count');
+    const items = counts.flatMap(e => e.items.map(x => ({ ...x, at: e.at })));
+    const sales = byProduct(items.filter(sold).map(x => ({ ...x, qty: sold(x) })));
+    const over = sumBy(items, x => Math.max(0, x.counted - x.system));
+    const thrown = byProduct(live.filter(e => e.type === 'discard').map(e => ({ ...e, qty: outOf(e) })));
+    const last = log.find(e => e.type === 'count' && !e.undone);
+    const line = (x, sub) => `<div class="line"><span>${nameOf(x)}${sub ? `<small>${sub}</small>` : ''}</span><b>${x.qty}개</b></div>`;
+    view.innerHTML = `
+      <div class="filters" role="group" aria-label="기간">${Object.entries(PERIODS).map(([k, t]) => `<button data-act="period" data-period="${k}" aria-pressed="${k === period}">${t}</button>`).join('')}</div>
+      <section class="card" id="sales"><h2>판매 추정 ${sumBy(sales, x => x.qty)}개${sales.length ? ` · ${sales.length}종` : ''}</h2>
+        <p class="hint">실제 판매 기록이 아니라 <b>추정</b>이에요. 잃어버린 것도 들어가고, 지난 실사 뒤에 줄어든 것이 모두 실사한 날에 잡혀요.</p>
+        ${sales.map(x => line(x, x.prevAt ? `${niceDay(x.prevAt)} 실사 뒤 ~ ${niceDay(x.at)}` : `첫 실사 · 등록한 뒤 ~ ${niceDay(x.at)}`)).join('')
+          || `<p>${counts.length ? '실사에서 줄어든 과자가 없어요.' : '이 기간에 한 실사가 없어서 알 수 없어요.'}</p>`}
+        ${over ? `<p class="hint">기록보다 많아서 바로잡은 ${over}개는 판매에서 빼지 않았어요.</p>` : ''}
+        <p class="hint">${last ? `마지막 실사: ${niceTime(last.at)}` : '아직 재고 실사를 한 적이 없어요.'}</p></section>
+      <section class="card" id="discards"><h2>폐기 ${sumBy(thrown, x => x.qty)}개</h2>
+        <p class="hint">판매 추정에 들어가지 않아요.</p>${thrown.map(x => line(x)).join('')}</section>
+      <h2 class="section">기록</h2>
+      ${log.length ? `<p class="hint">약 3개월(100일) 동안 남아요. 실사는 마지막 것부터 취소할 수 있어요.</p>${log.slice(0, historyShown).map(historyCard).join('')}` : '<p class="hint">아직 기록이 없어요.</p>'}
+      ${log.length > historyShown ? '<button class="btn" style="margin-bottom:12px" data-act="history-more">더 보기</button>' : ''}
+      ${backButton}`;
+  }
+
+  function historyCard(e) {
+    const undone = e.undone ? ' <span class="bad">취소함</span>' : '';
+    const undo = e.canUndo ? `<button class="btn danger" data-act="undo" data-id="${esc(e.id)}">이 ${e.type === 'count' ? '실사' : '폐기'} 취소</button>` : '';
+    if (e.type !== 'count') return `<section class="card log"><p>${niceTime(e.at)} <b>폐기</b>${undone}<br>${nameOf(e)} ${outOf(e)}개</p>${undo}</section>`;
+    return `<section class="card log"><details><summary>${niceTime(e.at)} <b>실사</b>${undone}<br>${e.items.length + e.same.length}종 셈 · 판매 추정 ${sumBy(e.items, sold)}개</summary>
+      ${e.items.map(x => `<div class="line"><span>${nameOf(x)}</span><b>${x.system} → ${x.counted}</b></div>`).join('')}
+      ${e.same.length ? `<p class="hint">기록과 같은 것 ${e.same.length}종</p>` : ''}</details>${undo}</section>`;
+  }
+
   /* ---------- 부족 / 유통기한 ---------- */
 
   const shortItems = products => products.filter(p => Store.total(p) <= p.min);
   const soonBatches = products => products
-    .flatMap(p => p.batches.map(b => ({ name: p.name, ...b })))
+    .flatMap(p => p.batches.map(b => ({ name: p.name, productId: p.id, ...b })))
     .filter(b => b.qty > 0 && b.expiry && Parse.daysUntil(b.expiry, today()) <= SOON_DAYS)
     .sort((a, b) => a.expiry.localeCompare(b.expiry));
 
@@ -589,7 +760,7 @@
     const items = soonBatches(await Store.list());
     if (tab !== 'expiry') return;
     view.innerHTML = `<p class="hint">${SOON_DAYS}일 안에 끝나거나 이미 지난 과자예요.</p>` + (items.length
-      ? items.map(b => `<section class="card"><h2>${esc(b.name)}</h2><p>${niceDate(esc(b.expiry))} ${dayLabel(b.expiry)} · ${b.qty}개</p></section>`).join('')
+      ? items.map(b => `<section class="card"><h2>${esc(b.name)}</h2><p>${niceDate(esc(b.expiry))} ${dayLabel(b.expiry)} · ${b.qty}개</p>${discardControl(b.productId, b)}</section>`).join('')
       : '<p>해당하는 과자가 없어요.</p>');
   }
 
@@ -620,8 +791,8 @@
   }
 
   function render() {
-    const stockMode = isStock() && addingStock;
-    $('#title').textContent = stockMode ? '기존 재고 추가' : TITLES[tab];
+    const stockMode = isStock() && screen === 'add';
+    $('#title').textContent = (isStock() && { add: '기존 재고 추가', count: '재고 실사', review: '실사 확인', sales: '판매 추정' }[screen]) || TITLES[tab];
     document.body.classList.toggle('stock-mode', stockMode);
     for (const b of document.querySelectorAll('#tabs button')) {
       if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
@@ -638,14 +809,65 @@
       toast('저장하지 못했어요. 휴대폰 저장 공간이나 브라우저 설정을 확인해 주세요.');
     }
   };
-  const refreshStock = async () => { await renderStockList(); updateBadges(); };
+  const refreshStock = async () => { await (tab === 'expiry' ? renderExpiry() : renderStockList()); updateBadges(); };
+  const go = async to => { screen = to; discarding = ''; await render(); window.scrollTo(0, 0); };
 
   const actions = {
     scan: onScan,
     manual() { job++; drafts[tab] = newDraft(); render(); },
     'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { drafts[tab] = null; render(); } },
-    'add-stock'() { addingStock = true; render(); window.scrollTo(0, 0); },
-    'stock-back'() { addingStock = false; render(); window.scrollTo(0, 0); },
+    'add-stock': () => go('add'),
+    'stock-back': () => go('list'),
+    'open-count': () => go('count'),
+    'open-sales': () => { historyShown = HISTORY_STEP; return go('sales'); },
+    'count-review': () => go('review'),
+    'count-filter'(b) { countFilter = b.dataset.category; return renderCount(); },
+    'count-step'(b) {
+      const card = b.closest('.count'), input = countInput(card);
+      const n = Math.max(0, Math.min(99999, Number(input.value === '' ? card.dataset.system : input.value) + Number(b.dataset.step)));
+      input.value = n;
+      return setCount(card, n);
+    },
+    'count-same'(b) {
+      const card = b.closest('.count');
+      countInput(card).value = card.dataset.system;
+      return setCount(card, Number(card.dataset.system));
+    },
+    'count-keep'(b) { const card = b.closest('.count'); return setCount(card, Number(countInput(card).value)); },
+    'count-drop'(b) { const card = b.closest('.count'); countInput(card).value = ''; return setCount(card, null); },
+    async 'count-clear'() {
+      if (!confirm('실사에 입력한 개수를 모두 지울까요? 재고는 바뀌지 않아요.')) return;
+      await Store.clearCount();
+      await go('count');
+    },
+    async 'count-save'() {
+      const r = await Store.saveCount();
+      const left = r.skipped ? ` 재고 기록이 바뀐 ${r.skipped}종은 다시 세어 주세요.` : '';
+      if (!r.saved) { await go('count'); return toast(`저장한 것이 없어요.${left}`); }
+      period = 'day';
+      historyShown = HISTORY_STEP;
+      await go('sales');
+      toast(`실사를 저장했어요. 판매 추정 ${r.sold}개.${left}`);
+    },
+    period(b) { period = b.dataset.period; return renderSales(); },
+    'history-more'() { historyShown += HISTORY_STEP; return renderSales(); },
+    async undo(b) {
+      const e = (await Store.history()).find(x => x.id === b.dataset.id);
+      if (!e) return;
+      let text;
+      if (e.type === 'discard') text = `${niceTime(e.at)} 폐기를 취소하고 ${e.name} ${outOf(e)}개를 재고에 되돌릴까요?`;
+      else {
+        const moved = e.items.filter(x => !x.deleted && x.now !== x.counted).length;
+        text = `${niceTime(e.at)} 실사를 취소할까요?\n판매 추정 ${sumBy(e.items, sold)}개가 없어지고, 그만큼 재고가 돌아와요.`
+          + (moved ? `\n실사 뒤에 수량이 바뀐 과자 ${moved}종은 그 변경을 그대로 두고 실사한 만큼만 되돌려요. 취소한 뒤 수량을 확인해 주세요.` : '');
+      }
+      if (!confirm(text)) return;
+      const ok = await Store.undo(e.id);
+      await render();
+      toast(ok ? '취소했어요. 재고를 되돌렸어요.' : '지금은 취소할 수 없어요.');
+    },
+    async discard(b) { discarding = b.dataset.batch; await refreshStock(); },
+    async 'discard-cancel'() { discarding = ''; await refreshStock(); },
     'pick-name'(b) { $('#f-name').value = b.dataset.name; return suggestCategory(); },
     filter(b) {
       filter = b.dataset.category;
@@ -725,6 +947,11 @@
   }));
 
   view.addEventListener('input', guard(async e => {
+    if ('count' in e.target.dataset) {
+      const t = e.target, digits = t.value.replace(/\D/g, '');
+      if (digits !== t.value) t.value = digits;
+      await setCount(t.closest('.count'), digits === '' ? null : Number(digits));
+    }
     if (e.target.id === 'search') {
       search = e.target.value;
       filter = ''; // 찾기는 모든 품목에서
@@ -739,6 +966,13 @@
     e.preventDefault();
     const f = e.target;
     if (f.id === 'confirm') return saveDraft();
+    if (f.dataset.form === 'discard') {
+      const qty = f.elements.qty.value.trim();
+      if (!/^\d+$/.test(qty) || !await Store.discard(f.dataset.id, f.dataset.batch, Number(qty))) return toast('폐기할 수량을 묶음에 남은 수량 안에서 입력해 주세요.');
+      discarding = '';
+      await refreshStock();
+      return toast(`${Number(qty)}개를 폐기했어요. 판매로 세지 않아요.`);
+    }
     const name = f.elements.name.value.trim(), min = Number(f.elements.min.value);
     if (!name || f.elements.min.value === '' || !Number.isInteger(min) || min < 0) return toast('이름과 최소 수량을 확인해 주세요.');
     const category = async () => ((await Store.list()).find(p => p.id === f.dataset.id) || {}).category;
@@ -755,6 +989,7 @@
     if (!b) return;
     keepInputs();
     tab = b.dataset.tab;
+    discarding = '';
     await render();
     window.scrollTo(0, 0);
   }));
@@ -770,7 +1005,9 @@
   function refresh() {
     updateBadges();
     if (tab === 'receive') return renderToday();
-    if (tab === 'stock') return addingStock ? null : renderStockList();
+    if (tab === 'stock' && screen === 'list') return renderStockList();
+    // 실사 개수를 입력하는 중이면 키보드가 닫히지 않게 둔다. 기록이 달라졌으면 저장할 때 걸러진다.
+    if (tab === 'stock' && (screen === 'add' || (screen === 'count' && document.activeElement.matches('[data-count]')))) return null;
     return render();
   }
   Store.onExternalChange(refresh);
