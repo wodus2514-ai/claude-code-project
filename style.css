@@ -93,19 +93,21 @@ input[aria-invalid=true]{border:2px solid var(--bad)}
 .group-head[aria-expanded=true]::after{transform:translateY(-3px) rotate(45deg)}
 
 /* 재고 실사, 판매 추정, 폐기 */
-.btn small,.line small{display:block;font-size:14px;font-weight:400}
+.btn small,.line small,.count-bar small{display:block;font-size:14px;font-weight:400}
 .stock-top{margin-bottom:8px;align-items:stretch}
 .line small{color:var(--sub)}
 .line{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
 .line>span{min-width:0;overflow-wrap:anywhere}
-.line>b{flex:none}
+.line>b{flex:none;text-align:right}
+.line>.btn{width:auto;flex:none;font-size:16px}
 .sold{color:#1d4ed8;font-weight:600}
 .ok{color:var(--main);font-weight:600}
 .group-title{padding:8px 12px;border-radius:10px;background:#e2e8df;color:var(--main);font-size:19px}
-.count .qty{flex-wrap:wrap}
+.count .qty>b{flex:none;width:40px}
 .count .qty input{flex:1 1 60px;width:60px;min-width:0;padding:10px 4px}
-.count .qty .count-btn{flex:1 1 64px;width:auto;padding:0 4px;font-size:16px;line-height:1.5}
-.count-note{flex:1 0 100%;margin:4px 0 0;font-size:15px}
+.count-state{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.count-state .count-btn{flex:0 1 auto;width:auto;font-size:16px}
+.count-note{flex:1 1 130px;margin:0;font-size:15px}
 .count-bar{position:sticky;bottom:calc(61px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;margin:16px -16px -35px;padding:10px 16px;background:#fff;border-top:1px solid var(--line);z-index:4}
 .count-bar span{flex:1;font-weight:600}
 .count-bar .btn{width:auto}
@@ -114,3 +116,16 @@ input[aria-invalid=true]{border:2px solid var(--bad)}
 .log .btn{margin-top:8px}
 .log p{margin:0}
 summary{min-height:48px;cursor:pointer}
+
+/* 진열과 보관 */
+.split{margin:6px 0 0;font-size:18px}
+.split span{white-space:nowrap}
+.split b{font-size:22px}
+.shelf{margin-top:8px;align-items:stretch}
+.shelf .btn{padding:8px 4px;font-size:17px}
+.sale-undo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.sale-undo .btn{width:auto;font-size:16px}
+.place-box{margin-top:8px;padding:12px;border:2px solid var(--main);border-radius:10px}
+.place-box .hint{margin-top:8px}
+.check{display:flex;align-items:center;gap:10px;min-height:48px;margin-bottom:8px}
+.check input{flex:none;width:24px;height:24px;min-height:0;margin:0}

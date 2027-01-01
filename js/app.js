@@ -21,7 +21,9 @@
   const foldedInSearch = new Set(); // 찾는 동안만 쓰는 접힘. 찾기 시작하면 모두 펼친다
   let countFilter = '';  // 실사 화면에서 고른 품목
   let discarding = '';   // 폐기 수량을 입력하는 중인 묶음의 id
+  let placing = '';      // 진열 수를 정하는 중인 상품의 id
   let period = 'day';    // 판매 추정 기간
+  const openDays = new Set(); // 판매 추정 기록에서 펼쳐 둔 날
   const HISTORY_STEP = 20;
   let historyShown = HISTORY_STEP;
 
@@ -71,8 +73,8 @@
 
   const newDraft = () => ({ barcode: '', name: '', category: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: '', notes: {}, shots: {} });
   const WORDS = {
-    receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요` },
-    stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님)` },
+    receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요. 보관에 들어갔어요` },
+    stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님). 보관에 들어갔어요` },
   };
   const isStock = () => tab === 'stock';
 
@@ -516,7 +518,7 @@
     view.innerHTML = `<div class="row stock-top"><button class="btn primary" data-act="open-count">재고 실사${n ? `<small>이어서 하기 · ${n}종 입력함</small>` : '<small>남은 개수 세기</small>'}</button>
       <button class="btn" data-act="open-sales">판매 추정<small>몇 개 팔렸나</small></button></div>
       <button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}">
-      <p class="hint">아래에서 +/−나 숫자로 고치는 것은 바로잡기예요. 판매로 세지 않아요. 판매는 ‘재고 실사’로 계산해요.</p><div id="list"></div>`;
+      <p class="hint">1개 팔릴 때마다 <b>진열 −1</b>, 보관에서 꺼내 채우면 <b>채우기</b>를 누르세요. 못 누른 판매는 ‘재고 실사’ 때 계산돼요.</p><div id="list"></div>`;
     await renderStockList();
   }
 
@@ -527,7 +529,7 @@
   const foldedNow = () => (query() ? foldedInSearch : folded);
 
   async function renderStockList() {
-    const all = await Store.list();
+    const all = await Store.list(), sales = await Store.todaySales();
     const list = $('#list');
     if (!list) return;
     const q = query();
@@ -545,11 +547,11 @@
         return `<section class="group" data-category="${g.name}">
           <h2><button class="group-head" data-act="fold" data-category="${g.name}" aria-expanded="${!shut}"><span>${g.name}</span>
             <span class="count">${g.items.length}종 · ${g.items.reduce((s, p) => s + Store.total(p), 0)}개</span></button></h2>
-          ${shut ? '' : productCards(g.items)}</section>`;
+          ${shut ? '' : productCards(g.items, sales)}</section>`;
       }).join('');
   }
 
-  const productCards = items => items.map(p => {
+  const productCards = (items, sales) => items.map(p => {
     const sum = Store.total(p);
     const live = p.batches.filter(b => b.qty > 0);
     const open = openId === p.id;
@@ -557,10 +559,14 @@
     return `<section class="card">
       <h3>${esc(p.name)}</h3>
       <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : '재고 없음'}${sum <= p.min ? ' <span class="bad">부족</span>' : ''}</p>
-      <div class="qty">${qtyControl('total', id, sum, '전체')}
-        <button class="btn" style="flex:1;font-size:16px" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
+      ${splitLine(p)}
+      ${shelfControl(p, id, sales[p.id])}
+      <div class="row shelf"><button class="btn" data-act="place" ${id}>진열 수 정하기</button>
+        <button class="btn" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
       ${open ? `<div class="detail">
-        <p class="hint">위 수량을 줄이면 유통기한이 빠른 것부터 빠져요.</p>
+        <div class="batch"><b>총 재고 바로잡기</b>
+          <p class="hint">기록이 틀렸을 때만 고치세요. 판매로 세지 않아요. 보관이 바뀌고, 줄이면 유통기한이 빠른 것부터 빠져요.</p>
+          <div class="qty">${qtyControl('total', id, sum, '총 재고')}</div></div>
         ${p.batches.map(b => {
           const ids = `${id} data-batch="${esc(b.id)}"`;
           return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
@@ -578,6 +584,26 @@
     </section>`;
   }).join('');
 
+  const backOf = p => Store.total(p) - p.shown; // 보관
+  const splitLine = p => `<p class="split"><span>총 <b>${Store.total(p)}</b></span> · <span>진열 <b>${p.shown}</b></span> · <span>보관 <b>${backOf(p)}</b></span></p>`;
+
+  /** 진열 −1, 채우기, 되돌리기. 진열 수를 정한 적이 없으면 안내만, 정하는 중이면 입력칸이 나온다 */
+  function shelfControl(p, id, sale) {
+    const undo = sale ? `<div class="sale-undo"><span>오늘 <b>${sale.qty}개</b> 팔림</span>${sale.undoId
+      ? `<button class="btn" data-act="unsell" data-id="${esc(sale.undoId)}">1개 되돌리기</button>` : ''}</div>` : '';
+    if (placing === p.id) {
+      return `<form data-form="place" ${id} class="place-box" novalidate>
+        <label>진열한 수 (총 ${Store.total(p)}개 중)<input type="text" name="qty" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${p.shown || p.usual || ''}"></label>
+        <p class="hint">나머지는 보관이 돼요. 총 재고는 그대로이고 판매로 세지 않아요.</p>
+        <label class="check"><input type="checkbox" name="remember" checked><span>‘채우기’도 이 수까지 채우기</span></label>
+        <div class="row"><button class="btn" type="button" data-act="place-cancel">취소</button><button class="btn primary">진열 저장</button></div></form>${undo}`;
+    }
+    if (!p.usual && !p.shown) return undo;
+    const back = backOf(p), full = p.shown >= p.usual;
+    const fill = p.usual ? `<button class="btn" data-act="fill" ${id}${full || !back ? ' disabled' : ''}>채우기<small>${full ? '다 찼어요' : back ? `${Math.min(p.usual, p.shown + back)}개로` : '보관 없음'}</small></button>` : '';
+    return `<div class="row shelf"><button class="btn primary" data-act="sell" ${id}${p.shown ? '' : ' disabled'}>진열 −1<small>${p.shown ? '1개 팔림' : '진열 없음'}</small></button>${fill}</div>${undo}`;
+  }
+
   /** 폐기 단추. 누르면 수량을 확인하는 칸이 나온다 */
   function discardControl(productId, b) {
     if (b.qty < 1) return '';
@@ -585,7 +611,7 @@
     if (discarding !== b.id) return `<button class="btn discard" data-act="discard" ${ids}>폐기</button>`;
     return `<form data-form="discard" ${ids} class="discard-box" novalidate>
       <label>폐기할 수량 (이 묶음 ${b.qty}개)<input type="text" name="qty" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" value="${b.qty}"></label>
-      <p class="hint">재고에서 빠지고, 판매로 세지 않아요.</p>
+      <p class="hint">재고에서 빠지고, 판매로 세지 않아요. 보관에서 먼저 빠지니, 진열에 있던 것이면 ‘진열 수 정하기’로 맞춰 주세요.</p>
       <div class="row"><button class="btn" type="button" data-act="discard-cancel">취소</button><button class="btn danger">폐기 저장</button></div></form>`;
   }
 
@@ -600,77 +626,93 @@
     const all = await Store.list(), draft = await Store.countDraft();
     if (!isStock() || screen !== 'count') return;
     if (!all.length) { view.innerHTML = `<p>아직 등록한 과자가 없어요. 먼저 재고를 등록해 주세요.</p>${backButton}`; return; }
-    const groups = grouped(all), n = Object.keys(draft.items).length;
+    const groups = grouped(all), entered = Object.values(draft.items);
     if (!groups.some(g => g.name === countFilter)) countFilter = '';
     const chip = (value, text, k) => `<button data-act="count-filter" data-category="${value}" aria-pressed="${countFilter === value}">${text} ${k}</button>`;
     view.innerHTML = `
       <p><b>매장에 남은 개수를 세어 넣어 주세요.</b></p>
-      <p class="hint">기록과 같으면 ‘그대로’만 누르세요. 안 센 과자는 바뀌지 않아요. 새로 들어온 과자는 입고, 버린 과자는 폐기로 먼저 등록해야 판매가 맞게 나와요.</p>
-      ${n && !sameDay(draft.startedAt) ? `<p class="warn">${niceDay(draft.startedAt)}에 입력하던 실사예요. 그 뒤에 팔렸을 수 있으니, 오래됐으면 지우고 다시 세어 주세요.</p>` : ''}
+      <p class="hint">진열과 보관을 따로 세요. 기록과 같으면 ‘그대로’만 누르세요. 안 센 과자는 바뀌지 않아요. ‘채우기’를 안 누르고 진열을 채웠다면 보관도 꼭 세어 주세요. 새로 들어온 과자는 입고, 버린 과자는 폐기로 먼저 등록해야 판매가 맞게 나와요.</p>
+      ${entered.length && !sameDay(draft.startedAt) ? `<p class="warn">${niceDay(draft.startedAt)}에 입력하던 실사예요. 그 뒤에 팔렸을 수 있으니, 오래됐으면 지우고 다시 세어 주세요.</p>` : ''}
       <div class="filters" role="group" aria-label="품목 골라 보기">${chip('', '전체', all.length)}${groups.map(g => chip(g.name, g.name, g.items.length)).join('')}</div>
       ${groups.filter(g => !countFilter || g.name === countFilter).map(g => `<section class="group"><h2 class="group-title">${g.name}</h2>
         ${g.items.map(p => countCard(p, draft.items[p.id])).join('')}</section>`).join('')}
       ${backButton}
       <button class="btn danger" id="count-clear" style="margin-top:8px" data-act="count-clear">입력 모두 지우기</button>
       <div class="count-bar"><span id="count-n" role="status"></span><button class="btn primary" id="count-review" data-act="count-review">확인하고 저장</button></div>`;
-    showCounted(n);
+    showCounted(entered);
   }
   const sameDay = ms => new Date(ms).toDateString() === new Date().toDateString();
 
   function countCard(p, c) {
-    const sum = Store.total(p), name = esc(p.name);
-    return `<section class="card count" data-id="${esc(p.id)}" data-system="${sum}">
+    const name = esc(p.name);
+    const row = (key, label, record) => `<div class="qty"><b>${label}</b><button data-act="count-step" data-step="-1" aria-label="${name} ${label} 1개 빼기">−</button>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" data-count="${key}" placeholder="${record}" value="${c && c[key] !== null ? c[key] : ''}" aria-label="${name} ${label} 개수">
+        <button data-act="count-step" data-step="1" aria-label="${name} ${label} 1개 더하기">+</button></div>`;
+    return `<section class="card count" data-id="${esc(p.id)}" data-system="${Store.total(p)}" data-shown="${p.shown}">
       <h3>${name}</h3>
-      <p class="hint">기록 <b>${sum}개</b> · ${p.countedAt ? `지난 실사 ${niceDay(p.countedAt)}` : '실사한 적 없음'}</p>
-      <div class="qty"><button data-act="count-step" data-step="-1" aria-label="${name} 1개 빼기">−</button>
-        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" data-count placeholder="${sum}" value="${c ? c.value : ''}" aria-label="${name} 남은 개수">
-        <button data-act="count-step" data-step="1" aria-label="${name} 1개 더하기">+</button>
-        ${countState(sum, c)}</div></section>`;
+      <p class="hint">기록 총 <b>${Store.total(p)}개</b> · ${p.countedAt ? `지난 실사 ${niceDay(p.countedAt)}` : '실사한 적 없음'}</p>
+      ${row('shown', '진열', p.shown)}${row('back', '보관', backOf(p))}
+      <div class="count-state">${countState(recordOf(p), c)}</div></section>`;
   }
+  const recordOf = p => ({ system: Store.total(p), shown: p.shown });
 
-  /** 카드 오른쪽 단추와 아래 설명 */
-  function countState(sum, c) {
+  /** 카드 아래의 설명과 단추. now는 지금 기록 { system, shown } */
+  function countState(now, c) {
     const btn = (act, text) => `<button class="btn count-btn" data-act="${act}">${text}</button>`;
-    if (!c) return `${btn('count-same', '그대로')}<p class="count-note hint">아직 안 셌어요</p>`;
-    if (c.changed) return `${btn('count-keep', '맞아요')}<p class="count-note bad">센 뒤에 재고 기록이 ${c.system}개 → ${sum}개로 바뀌었어요. 다시 세어 보고, 넣은 개수가 맞으면 ‘맞아요’를 눌러 주세요.</p>`;
-    const diff = sum - c.value;
-    return btn('count-drop', '지우기') + (diff > 0 ? `<p class="count-note sold">${diff}개 줄었어요 → 판매 추정</p>`
-      : diff < 0 ? `<p class="count-note warn">${-diff}개 더 많아요 → 재고만 바로잡아요</p>`
-        : '<p class="count-note ok">기록과 같아요</p>');
+    const say = (cls, text) => `<p class="count-note ${cls}">${text}</p>`;
+    if (!c) return say('hint', '아직 안 셌어요') + btn('count-same', '둘 다 그대로');
+    if (c.changed) {
+      const diff = (label, a, b) => (a === b ? '' : ` ${label} ${a}개 → ${b}개`);
+      return say('bad', `센 뒤에 재고 기록이 바뀌었어요 (${(diff('총', c.system, now.system) + diff('진열', c.systemShown, now.shown)).trim()}). 다시 세어 보고, 넣은 개수가 맞으면 ‘맞아요’를 눌러 주세요.`) + btn('count-keep', '맞아요');
+    }
+    if (c.shown === null) return say('warn', '진열도 세어 주세요') + btn('count-same', `진열 ${now.shown}개 그대로`);
+    if (c.back === null) return say('warn', '보관도 세어 주세요') + btn('count-same', `보관 ${now.system - now.shown}개 그대로`);
+    const diff = now.system - c.shown - c.back;
+    return (diff > 0 ? say('sold', `총 ${diff}개 줄었어요 → 판매 추정`)
+      : diff < 0 ? say('warn', `총 ${-diff}개 더 많아요 → 재고만 바로잡아요`)
+        : c.shown !== now.shown ? say('ok', '총 개수는 같아요 → 진열 수만 바꿔요') : say('ok', '기록과 같아요')) + btn('count-drop', '지우기');
   }
 
-  function showCounted(n) {
-    $('#count-n').textContent = n ? `${n}종 셌어요` : '아직 센 과자가 없어요';
+  const isCounted = c => c.value !== null;
+  function showCounted(entered) {
+    const n = entered.filter(isCounted).length, half = entered.length - n;
+    $('#count-n').innerHTML = (n ? `${n}종 셌어요` : '0종 셌어요') + (half ? `<small>${half}종은 하나만 셈</small>` : '');
     $('#count-review').disabled = !n;
-    $('#count-clear').hidden = !n;
+    $('#count-clear').hidden = !entered.length;
   }
 
-  /** 센 개수를 바로 저장해 두고 그 카드만 다시 그린다 (키보드가 닫히지 않게 입력칸은 그대로 둔다) */
-  async function setCount(card, value) {
-    const system = Number(card.dataset.system);
-    await Store.setCount(card.dataset.id, value, system);
-    card.querySelectorAll('.count-btn,.count-note').forEach(x => x.remove());
-    card.querySelector('.qty').insertAdjacentHTML('beforeend', countState(system, value === null ? null : { value, system }));
-    const n = Object.keys((await Store.countDraft()).items).length;
-    if ($('#count-n')) showCounted(n);
+  /** 입력칸의 개수를 바로 저장해 두고 설명만 다시 그린다 (키보드가 닫히지 않게 입력칸은 그대로 둔다) */
+  async function saveCounted(card) {
+    const value = key => { const v = countInput(card, key).value; return v === '' ? null : Number(v); };
+    const now = { system: Number(card.dataset.system), shown: Number(card.dataset.shown) };
+    const c = { shown: value('shown'), back: value('back') };
+    await Store.setCount(card.dataset.id, { ...c, system: now.system, systemShown: now.shown });
+    card.querySelector('.count-state').innerHTML = countState(now, c.shown === null && c.back === null ? null : c);
+    const entered = Object.values((await Store.countDraft()).items);
+    if ($('#count-n')) showCounted(entered);
   }
-  const countInput = card => card.querySelector('[data-count]');
+  const countInput = (card, key) => card.querySelector(`[data-count=${key}]`);
+  const countRecord = (card, key) => Number(key === 'shown' ? card.dataset.shown : card.dataset.system - card.dataset.shown);
 
   async function renderReview() {
     const all = await Store.list(), { items } = await Store.countDraft();
     if (!isStock() || screen !== 'review') return;
-    const rows = all.filter(p => items[p.id]).map(p => ({ name: p.name, system: Store.total(p), ...items[p.id] }));
+    const rows = all.filter(p => items[p.id]).map(p => ({ name: p.name, ...items[p.id] }));
     if (!rows.length) { screen = 'count'; return render(); }
-    const ready = rows.filter(x => !x.changed), changed = rows.filter(x => x.changed);
+    const ready = rows.filter(x => !x.changed && isCounted(x)), half = rows.filter(x => !x.changed && !isCounted(x)), changed = rows.filter(x => x.changed);
     const less = ready.filter(x => x.value < x.system), more = ready.filter(x => x.value > x.system);
-    const same = ready.length - less.length - more.length;
-    const part = (title, list, hint, f) => (list.length ? `<section class="card"><h2>${title}</h2><p class="hint">${hint}</p>${list.map(x =>
-      `<div class="line"><span>${esc(x.name)}</span><b>${f(x)}</b></div>`).join('')}</section>` : '');
+    const moved = ready.filter(x => x.value === x.system && x.shown !== x.systemShown);
+    const same = ready.length - less.length - more.length - moved.length;
+    const split = x => `<small>진열 ${x.systemShown} → ${x.shown} · 보관 ${x.system - x.systemShown} → ${x.back}</small>`;
+    const part = (title, list, hint, f, sub = () => '') => (list.length ? `<section class="card"><h2>${title}</h2><p class="hint">${hint}</p>${list.map(x =>
+      `<div class="line"><span>${esc(x.name)}${sub(x)}</span><b>${f(x)}</b></div>`).join('')}</section>` : '');
     view.innerHTML = `
       <p><b>저장하기 전에 확인해 주세요.</b></p>
-      ${part(`판매 추정 ${sumBy(less, x => x.system - x.value)}개`, less, '줄어든 만큼 팔린 것으로 봐요. 유통기한이 빠른 것부터 빠져요.', x => `${x.system} → ${x.value} <span class="sold">−${x.system - x.value}</span>`)}
-      ${part('기록보다 많은 것', more, '재고만 바로잡고, 판매에서 빼지 않아요.', x => `${x.system} → ${x.value} <span class="warn">+${x.value - x.system}</span>`)}
-      ${part('이번 저장에서 빠지는 것', changed, '센 뒤에 재고 기록이 바뀌었어요. 돌아가서 다시 세어 주세요.', x => `입력 ${x.value}`)}
+      ${part(`판매 추정 ${sumBy(less, x => x.system - x.value)}개`, less, '줄어든 만큼 팔린 것으로 봐요. 유통기한이 빠른 것부터 빠져요.', x => `${x.system} → ${x.value} <span class="sold">−${x.system - x.value}</span>`, split)}
+      ${part('기록보다 많은 것', more, '재고만 바로잡고, 판매에서 빼지 않아요.', x => `${x.system} → ${x.value} <span class="warn">+${x.value - x.system}</span>`, split)}
+      ${part('진열 수만 바뀌는 것', moved, '총 개수는 그대로예요. 판매로 세지 않아요.', x => `총 ${x.system}`, split)}
+      ${part('하나만 센 것 (저장 안 됨)', half, '진열과 보관을 모두 세어야 저장돼요. 돌아가서 마저 세어 주세요.', x => (x.shown === null ? '진열 안 셈' : '보관 안 셈'))}
+      ${part('이번 저장에서 빠지는 것', changed, '센 뒤에 재고 기록이 바뀌었어요. 돌아가서 다시 세어 주세요.', x => (isCounted(x) ? `입력 ${x.value}` : '하나만 셈'))}
       <p>${same ? `기록과 같은 것 ${same}종. ` : ''}${all.length > rows.length ? `안 센 것 ${all.length - rows.length}종은 바뀌지 않아요.` : '모든 과자를 셌어요.'}</p>
       <button class="btn big primary" data-act="count-save"${ready.length ? '' : ' disabled'}>실사 저장</button>
       <button class="btn" data-act="open-count">돌아가서 고치기</button>`;
@@ -683,10 +725,10 @@
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), period === 'month' ? 1 : d.getDate() - (period === 'week' ? 6 : 0)).getTime();
   }
-  const outOf = e => -sumBy(e.moves, m => m.qty); // 폐기 수량
+  const outOf = e => -sumBy(e.moves, m => m.qty); // 폐기하거나 판 수량
   const sold = x => Math.max(0, x.system - x.counted);
 
-  /** 같은 상품끼리 더해 많은 것부터. rows: [{ productId, name, deleted, qty, at, prevAt }] */
+  /** 같은 상품끼리 더해 많은 것부터. rows: [{ productId, name, deleted, qty, at, prevAt, tapped }] tapped는 qty 중 진열 −1로 누른 수 */
   function byProduct(rows) {
     const map = new Map();
     for (const x of rows) {
@@ -694,7 +736,8 @@
       if (!t) map.set(x.productId, { ...x });
       else {
         t.qty += x.qty;
-        if (x.prevAt !== undefined) t.prevAt = Math.min(t.prevAt, x.prevAt);
+        t.tapped = (t.tapped || 0) + (x.tapped || 0);
+        if (x.prevAt !== undefined) t.prevAt = t.prevAt === undefined ? x.prevAt : Math.min(t.prevAt, x.prevAt);
         t.at = Math.max(t.at, x.at);
       }
     }
@@ -708,33 +751,55 @@
     const from = periodStart(), live = log.filter(e => !e.undone && e.at >= from);
     const counts = live.filter(e => e.type === 'count');
     const items = counts.flatMap(e => e.items.map(x => ({ ...x, at: e.at })));
-    const sales = byProduct(items.filter(sold).map(x => ({ ...x, qty: sold(x) })));
+    const taps = live.filter(e => e.type === 'sale').map(e => ({ ...e, qty: outOf(e), tapped: outOf(e) }));
+    const sales = byProduct([...items.filter(sold).map(x => ({ ...x, qty: sold(x) })), ...taps]);
+    const basis = x => [x.tapped ? `진열 −1 ${x.tapped}개` : '', x.prevAt === undefined ? ''
+      : `${x.tapped ? `실사 ${x.qty - x.tapped}개 · ` : ''}${x.prevAt ? `${niceDay(x.prevAt)} 실사 뒤` : '첫 실사 · 등록한 뒤'} ~ ${niceDay(x.at)}`].filter(Boolean).join('<br>');
     const over = sumBy(items, x => Math.max(0, x.counted - x.system));
     const thrown = byProduct(live.filter(e => e.type === 'discard').map(e => ({ ...e, qty: outOf(e) })));
     const last = log.find(e => e.type === 'count' && !e.undone);
+    const cards = historyCards(log);
     const line = (x, sub) => `<div class="line"><span>${nameOf(x)}${sub ? `<small>${sub}</small>` : ''}</span><b>${x.qty}개</b></div>`;
     view.innerHTML = `
       <div class="filters" role="group" aria-label="기간">${Object.entries(PERIODS).map(([k, t]) => `<button data-act="period" data-period="${k}" aria-pressed="${k === period}">${t}</button>`).join('')}</div>
       <section class="card" id="sales"><h2>판매 추정 ${sumBy(sales, x => x.qty)}개${sales.length ? ` · ${sales.length}종` : ''}</h2>
-        <p class="hint">실제 판매 기록이 아니라 <b>추정</b>이에요. 잃어버린 것도 들어가고, 지난 실사 뒤에 줄어든 것이 모두 실사한 날에 잡혀요.</p>
-        ${sales.map(x => line(x, x.prevAt ? `${niceDay(x.prevAt)} 실사 뒤 ~ ${niceDay(x.at)}` : `첫 실사 · 등록한 뒤 ~ ${niceDay(x.at)}`)).join('')
+        <p class="hint">실제 판매 기록이 아니라 <b>추정</b>이에요. ‘진열 −1’로 누른 것에 실사에서 더 줄어든 것을 더해요. 잃어버린 것도 들어가고, 실사에서 줄어든 것은 모두 실사한 날에 잡혀요.</p>
+        ${sales.map(x => line(x, basis(x))).join('')
           || `<p>${counts.length ? '실사에서 줄어든 과자가 없어요.' : '이 기간에 한 실사가 없어서 알 수 없어요.'}</p>`}
         ${over ? `<p class="hint">기록보다 많아서 바로잡은 ${over}개는 판매에서 빼지 않았어요.</p>` : ''}
         <p class="hint">${last ? `마지막 실사: ${niceTime(last.at)}` : '아직 재고 실사를 한 적이 없어요.'}</p></section>
       <section class="card" id="discards"><h2>폐기 ${sumBy(thrown, x => x.qty)}개</h2>
         <p class="hint">판매 추정에 들어가지 않아요.</p>${thrown.map(x => line(x)).join('')}</section>
       <h2 class="section">기록</h2>
-      ${log.length ? `<p class="hint">약 3개월(100일) 동안 남아요. 실사는 마지막 것부터 취소할 수 있어요.</p>${log.slice(0, historyShown).map(historyCard).join('')}` : '<p class="hint">아직 기록이 없어요.</p>'}
-      ${log.length > historyShown ? '<button class="btn" style="margin-bottom:12px" data-act="history-more">더 보기</button>' : ''}
+      ${log.length ? `<p class="hint">약 3개월(100일) 동안 남아요. 실사는 마지막 것부터 취소할 수 있어요.</p>${cards.slice(0, historyShown).map(historyCard).join('')}` : '<p class="hint">아직 기록이 없어요.</p>'}
+      ${cards.length > historyShown ? '<button class="btn" style="margin-bottom:12px" data-act="history-more">더 보기</button>' : ''}
       ${backButton}`;
   }
 
+  /** 진열 −1 기록은 하루치를 카드 하나로 모은다 */
+  function historyCards(log) {
+    const days = new Map(), cards = [];
+    for (const e of log) {
+      const day = new Date(e.at).toDateString();
+      if (e.type !== 'sale') cards.push(e);
+      else if (days.has(day)) days.get(day).sales.push(e);
+      else {
+        const card = { type: 'sales', at: e.at, sales: [e] };
+        days.set(day, card);
+        cards.push(card);
+      }
+    }
+    return cards;
+  }
+
   function historyCard(e) {
+    if (e.type === 'sales') return `<section class="card log"><details${openDays.has(niceDay(e.at)) ? ' open' : ''} data-day="${niceDay(e.at)}"><summary>${niceDay(e.at)} <b>진열 −1</b><br>${sumBy(e.sales, outOf)}개 팔림</summary>
+      ${e.sales.map(x => `<div class="line"><span>${nameOf(x)}<small>${outOf(x)}개</small></span>${x.canUndo ? `<button class="btn" data-act="unsell" data-id="${esc(x.id)}">1개 되돌리기</button>` : ''}</div>`).join('')}</details></section>`;
     const undone = e.undone ? ' <span class="bad">취소함</span>' : '';
     const undo = e.canUndo ? `<button class="btn danger" data-act="undo" data-id="${esc(e.id)}">이 ${e.type === 'count' ? '실사' : '폐기'} 취소</button>` : '';
     if (e.type !== 'count') return `<section class="card log"><p>${niceTime(e.at)} <b>폐기</b>${undone}<br>${nameOf(e)} ${outOf(e)}개</p>${undo}</section>`;
     return `<section class="card log"><details><summary>${niceTime(e.at)} <b>실사</b>${undone}<br>${e.items.length + e.same.length}종 셈 · 판매 추정 ${sumBy(e.items, sold)}개</summary>
-      ${e.items.map(x => `<div class="line"><span>${nameOf(x)}</span><b>${x.system} → ${x.counted}</b></div>`).join('')}
+      ${e.items.map(x => `<div class="line"><span>${nameOf(x)}${x.shownFrom === undefined ? '' : `<small>진열 ${x.shownFrom} → ${x.shownTo}</small>`}</span><b>${x.system} → ${x.counted}</b></div>`).join('')}
       ${e.same.length ? `<p class="hint">기록과 같은 것 ${e.same.length}종</p>` : ''}</details>${undo}</section>`;
   }
 
@@ -810,7 +875,7 @@
     }
   };
   const refreshStock = async () => { await (tab === 'expiry' ? renderExpiry() : renderStockList()); updateBadges(); };
-  const go = async to => { screen = to; discarding = ''; await render(); window.scrollTo(0, 0); };
+  const go = async to => { screen = to; discarding = placing = ''; await render(); window.scrollTo(0, 0); };
 
   const actions = {
     scan: onScan,
@@ -823,18 +888,26 @@
     'count-review': () => go('review'),
     'count-filter'(b) { countFilter = b.dataset.category; return renderCount(); },
     'count-step'(b) {
-      const card = b.closest('.count'), input = countInput(card);
-      const n = Math.max(0, Math.min(99999, Number(input.value === '' ? card.dataset.system : input.value) + Number(b.dataset.step)));
-      input.value = n;
-      return setCount(card, n);
+      const card = b.closest('.count'), input = b.parentElement.querySelector('[data-count]');
+      const from = input.value === '' ? countRecord(card, input.dataset.count) : Number(input.value);
+      input.value = Math.max(0, Math.min(99999, from + Number(b.dataset.step)));
+      return saveCounted(card);
     },
+    // 아직 비어 있는 칸만 기록과 같다고 넣는다
     'count-same'(b) {
       const card = b.closest('.count');
-      countInput(card).value = card.dataset.system;
-      return setCount(card, Number(card.dataset.system));
+      for (const key of ['shown', 'back']) {
+        const input = countInput(card, key);
+        if (input.value === '') input.value = countRecord(card, key);
+      }
+      return saveCounted(card);
     },
-    'count-keep'(b) { const card = b.closest('.count'); return setCount(card, Number(countInput(card).value)); },
-    'count-drop'(b) { const card = b.closest('.count'); countInput(card).value = ''; return setCount(card, null); },
+    'count-keep': b => saveCounted(b.closest('.count')),
+    'count-drop'(b) {
+      const card = b.closest('.count');
+      countInput(card, 'shown').value = countInput(card, 'back').value = '';
+      return saveCounted(card);
+    },
     async 'count-clear'() {
       if (!confirm('실사에 입력한 개수를 모두 지울까요? 재고는 바뀌지 않아요.')) return;
       await Store.clearCount();
@@ -842,7 +915,7 @@
     },
     async 'count-save'() {
       const r = await Store.saveCount();
-      const left = r.skipped ? ` 재고 기록이 바뀐 ${r.skipped}종은 다시 세어 주세요.` : '';
+      const left = r.skipped ? ` 재고 기록이 바뀐 ${r.skipped}종은 다시 세어 주세요.` : r.unfinished ? ` 하나만 센 ${r.unfinished}종은 저장하지 않았어요.` : '';
       if (!r.saved) { await go('count'); return toast(`저장한 것이 없어요.${left}`); }
       period = 'day';
       historyShown = HISTORY_STEP;
@@ -882,6 +955,27 @@
     'crop-name': () => onCrop('name'),
     'crop-date': () => onCrop('date'),
     async toggle(b) { openId = openId === b.dataset.id ? null : b.dataset.id; await renderStockList(); },
+    async sell(b) {
+      if (!await Store.sell(b.dataset.id)) toast('진열된 것이 없어요. 먼저 채우기를 눌러 주세요.');
+      await refreshStock();
+    },
+    async unsell(b) {
+      const ok = await Store.unsell(b.dataset.id);
+      await (screen === 'sales' ? render() : refreshStock());
+      toast(ok ? '판매 1개를 되돌렸어요.' : '지금은 되돌릴 수 없어요.');
+    },
+    async fill(b) {
+      const n = await Store.fill(b.dataset.id);
+      await refreshStock();
+      toast(n ? `보관에서 ${n}개를 진열로 옮겼어요. 총 재고는 그대로예요.` : '보관에서 옮길 것이 없어요.');
+    },
+    async place(b) {
+      placing = placing === b.dataset.id ? '' : b.dataset.id;
+      await refreshStock();
+      const input = $('[data-form=place] [name=qty]');
+      if (input) { input.focus(); input.select(); }
+    },
+    async 'place-cancel'() { placing = ''; await refreshStock(); },
     async total(b) {
       const p = (await Store.list()).find(x => x.id === b.dataset.id);
       if (p) await Store.setTotal(p.id, Store.total(p) + Number(b.dataset.step));
@@ -918,6 +1012,12 @@
     }
   }));
 
+  // toggle은 위로 전달되지 않으므로 내려올 때 받는다
+  view.addEventListener('toggle', e => {
+    const day = e.target.dataset.day;
+    if (day) openDays[e.target.open ? 'add' : 'delete'](day);
+  }, true);
+
   view.addEventListener('change', guard(async e => {
     const t = e.target;
     if (t.dataset.file) {
@@ -950,7 +1050,7 @@
     if ('count' in e.target.dataset) {
       const t = e.target, digits = t.value.replace(/\D/g, '');
       if (digits !== t.value) t.value = digits;
-      await setCount(t.closest('.count'), digits === '' ? null : Number(digits));
+      await saveCounted(t.closest('.count'));
     }
     if (e.target.id === 'search') {
       search = e.target.value;
@@ -973,6 +1073,16 @@
       await refreshStock();
       return toast(`${Number(qty)}개를 폐기했어요. 판매로 세지 않아요.`);
     }
+    if (f.dataset.form === 'place') {
+      const qty = f.elements.qty.value.trim();
+      const p = (await Store.list()).find(x => x.id === f.dataset.id);
+      if (!p) return;
+      if (!/^\d+$/.test(qty)) return toast('진열한 수를 숫자로 입력해 주세요.');
+      if (!await Store.setShown(p.id, Number(qty), f.elements.remember.checked)) return toast(`총 재고가 ${Store.total(p)}개라 그보다 많이 진열할 수 없어요.`);
+      placing = '';
+      await refreshStock();
+      return toast(`진열 ${Number(qty)}개, 보관 ${Store.total(p) - Number(qty)}개로 정했어요.`);
+    }
     const name = f.elements.name.value.trim(), min = Number(f.elements.min.value);
     if (!name || f.elements.min.value === '' || !Number.isInteger(min) || min < 0) return toast('이름과 최소 수량을 확인해 주세요.');
     const category = async () => ((await Store.list()).find(p => p.id === f.dataset.id) || {}).category;
@@ -989,7 +1099,7 @@
     if (!b) return;
     keepInputs();
     tab = b.dataset.tab;
-    discarding = '';
+    discarding = placing = '';
     await render();
     window.scrollTo(0, 0);
   }));
