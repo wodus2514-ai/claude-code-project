@@ -190,7 +190,7 @@
       p.batches = p.batches.filter(b => b.qty > 0);
       const same = p.batches.find(b => b.expiry === expiry);
       if (same) same.qty = int(same.qty + int(qty));
-      else p.batches.push({ id: newId(), expiry, qty: int(qty) });
+      else if (int(qty) > 0) p.batches.push({ id: newId(), expiry, qty: int(qty) });
       sortBatches(p);
       if (incoming) data.incoming.push({ id: newId(), productId: p.id, name, qty: int(qty), expiry, at: Date.now() });
       write(data);

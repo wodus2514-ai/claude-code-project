@@ -74,7 +74,7 @@
   const newDraft = () => ({ barcode: '', name: '', category: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: '', notes: {}, shots: {} });
   const WORDS = {
     receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요. 보관에 들어갔어요` },
-    stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님). 보관에 들어갔어요` },
+    stock: { qty: '추가할 재고 수량 (등록만 하려면 0)', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님). 보관에 들어갔어요` },
   };
   const isStock = () => tab === 'stock';
 
@@ -163,7 +163,7 @@
         </div>
         <div class="row field">
           <div><label for="f-qty"><b>${WORDS[tab].qty}</b></label>
-            <input type="number" id="f-qty" name="qty" inputmode="numeric" min="1" step="1" value="${esc(d.qty)}"></div>
+            <input type="number" id="f-qty" name="qty" inputmode="numeric" min="${isStock() ? 0 : 1}" step="1" value="${esc(d.qty)}"></div>
           <div><label for="f-min"><b>최소 수량</b></label>
             <input type="number" id="f-min" name="min" inputmode="numeric" min="0" step="1" value="${esc(d.min)}"></div>
         </div>
@@ -427,18 +427,19 @@
 
     if (!name) return stop('#f-name', '과자 이름을 입력해 주세요.');
     if (error) return stop('#f-expiry', error);
-    if (draft.qty === '' || !Number.isInteger(qty) || qty < 1 || qty > 99999) return stop('#f-qty', '수량을 1 이상으로 입력해 주세요.');
+    const least = incoming ? 1 : 0; // 기존 재고는 0개(상품 등록만)도 된다
+    if (draft.qty === '' || !Number.isInteger(qty) || qty < least || qty > 99999) return stop('#f-qty', `수량을 ${least} 이상으로 입력해 주세요.`);
     if (draft.min === '' || !Number.isInteger(min) || min < 0 || min > 99999) return stop('#f-min', '최소 수량을 0 이상으로 입력해 주세요.');
     if (barcode && !Parse.validBarcode(barcode) && !confirm('바코드 숫자가 맞지 않는 것 같아요. 그대로 저장할까요?')) return;
-    if (!expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
-    if (expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
+    if (qty && !expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
+    if (qty && expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
 
     await Store.add({ barcode, name, category: draft.category, expiry, qty, min, incoming });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     drafts[tab] = null;
     render();
     window.scrollTo(0, 0);
-    toast(WORDS[tab].done(name, qty));
+    toast(qty ? WORDS[tab].done(name, qty) : `${name} 상품을 등록했어요 (재고 0개)`);
   }
 
   /* ---------- 사진에서 네모 고르기 ---------- */
@@ -818,7 +819,7 @@
     const [, m, d] = today().split('-').map(Number);
     const text = `[과자 재고 부족] ${m}월 ${d}일` + grouped(items).map(g => `\n\n■ ${g.name}\n`
       + g.items.map(p => `- ${p.name}: ${Store.total(p)}개 남음 (최소 ${p.min}개)`).join('\n')).join('');
-    view.innerHTML = `<p>아래 내용을 복사해서 사장님께 보내세요.</p><pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>`;
+    view.innerHTML = `<pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>`;
   }
 
   async function renderExpiry() {
