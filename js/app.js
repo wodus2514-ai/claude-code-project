@@ -12,9 +12,11 @@
   // draft.shots에 사진(canvas)이 들어 있다. 저장하지 않는다.
   // draft.category는 직접 고른 품목(비어 있으면 자동), draft.known은 바코드로 찾은 상품의 id.
   const drafts = { receive: null, stock: null };
+  let parked = false;    // 입고를 등록하다가 입고 탭을 다시 눌러 첫 화면으로 나온 상태. 쓰던 내용은 drafts.receive에 있다.
   let screen = 'list';   // 재고 탭 안의 화면. list, add(기존 재고 추가), count(실사), review(실사 확인), sales(판매 추정)
   let job = 0;           // 사진 읽기 번호. 바뀌면 이전 결과는 버린다.
   let openId = null;     // 재고 목록에서 펼친 상품
+  const edits = new Map(); // ‘자세히’에서 고치고 아직 저장하지 않은 값. 상품id → { name, min, category }
   let search = '';
   let filter = '';       // 재고 목록에서 고른 품목. 비어 있으면 전체
   const folded = new Set();         // 접어 둔 품목
@@ -46,7 +48,7 @@
     t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+    toastTimer = setTimeout(() => { t.hidden = true; }, Math.max(3500, msg.length * 90)); // 긴 말은 읽을 시간을 더 준다
   }
 
   /* ---------- 로딩 ---------- */
@@ -71,15 +73,21 @@
 
   /* ---------- 입고 / 기존 재고 추가 (같은 화면을 쓰고 말과 색만 다르다) ---------- */
 
-  const newDraft = () => ({ barcode: '', name: '', category: '', expiry: '', qty: '', min: String(DEFAULT_MIN), names: [], known: '', notes: {}, shots: {} });
+  const newDraft = () => ({ barcode: '', name: '', category: '', expiry: '', qty: '', shown: '', min: String(DEFAULT_MIN), names: [], known: '', notes: {}, shots: {} });
   const WORDS = {
     receive: { qty: '입고 수량', save: '입고 저장', done: (n, q) => `${n} ${q}개 입고했어요. 보관에 들어갔어요` },
-    stock: { qty: '추가할 재고 수량 (등록만 하려면 0)', save: '재고에 추가 (입고 아님)', done: (n, q) => `${n} ${q}개를 재고에 추가했어요 (입고 아님). 보관에 들어갔어요` },
+    stock: { qty: '추가할 재고 수량', save: '재고에 추가 (입고 아님)', done: (n, q, shown) => `${n} ${q}개를 재고에 추가했어요 (입고 아님). ${shown ? `진열에 ${shown}개, 보관에 ${q - shown}개` : '보관에'} 들어갔어요` },
   };
   const isStock = () => tab === 'stock';
 
   function renderReceive() {
-    if (drafts[tab]) return renderConfirm();
+    if (drafts[tab] && (isStock() || !parked)) return renderConfirm();
+    if (drafts[tab]) {
+      view.innerHTML = `<div class="banner">등록하던 입고가 있어요: ${esc(drafts[tab].name) || '이름 없음'}<span class="hint">쓰던 내용은 그대로 있어요. 앱을 닫으면 사라져요.</span></div>
+        <button class="btn big primary" data-act="resume-draft">이어서 쓰기</button>
+        <button class="btn danger" data-act="cancel-draft">지우고 새로 시작</button><div id="today"></div>`;
+      return renderToday();
+    }
     view.innerHTML = `
       ${isStock() ? `<div class="banner">기존 재고 추가 — 입고가 아니에요
         <span class="hint">매장에 이미 있던 과자를 등록해요. 오늘 입고 목록에는 나오지 않아요.</span></div>` : ''}
@@ -163,10 +171,14 @@
         </div>
         <div class="row field">
           <div><label for="f-qty"><b>${WORDS[tab].qty}</b></label>
-            <input type="number" id="f-qty" name="qty" inputmode="numeric" min="${isStock() ? 0 : 1}" step="1" value="${esc(d.qty)}"></div>
+            <input ${isStock() ? 'type="text" pattern="[0-9]*" maxlength="5" autocomplete="off" aria-describedby="qty-note"' : 'type="number" min="1" step="1"'} id="f-qty" name="qty" inputmode="numeric" value="${esc(d.qty)}"></div>
           <div><label for="f-min"><b>최소 수량</b></label>
             <input type="number" id="f-min" name="min" inputmode="numeric" min="0" step="1" value="${esc(d.min)}"></div>
         </div>
+        ${isStock() ? `<div class="field" id="qty-note"><p class="hint"><b>00</b> = 상품만 등록 (재고는 아직 몰라요, 부족에 안 나와요)<br><b>0</b> = 정말 0개 (부족에 나와요)</p><p id="qty-state" role="status"></p></div>
+        <div class="field"><label for="f-shown" id="shown-label"></label>
+          <input type="text" id="f-shown" name="shown" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" aria-describedby="shown-note" value="${esc(d.shown)}">
+          <p class="hint" id="shown-note"></p></div>` : ''}
         <p class="hint">재고가 최소 수량 이하가 되면 부족 목록에 나와요.</p>
         <button class="btn big primary" type="submit">${WORDS[tab].save}</button>
         <button class="btn" type="button" data-act="cancel-draft">취소</button>
@@ -177,8 +189,38 @@
       slot.append(c);
     }
     checkExpiry(false);
+    explainShown();
     return suggestCategory();
   }
+
+  /** 기존 재고 추가의 진열 수 칸: 수량과 상품에 따라 무슨 뜻인지, 저장하면 어떻게 되는지 보여 준다 */
+  async function explainShown() {
+    const f = $('#confirm');
+    if (!f || !f.elements.shown) return;
+    const values = () => ['name', 'barcode', 'qty', 'shown'].map(k => f.elements[k].value);
+    const now = values(), [name, code, qtyText, shownText] = now;
+    const p = await Store.match({ barcode: Parse.normalizeBarcode(code), name: cleanName(name) });
+    if (!f.isConnected || values().join('\n') !== now.join('\n')) return; // 기다리는 사이에 바뀌었다
+    const qty = Number(qtyText), n = Number(shownText), before = p ? Store.total(p) : 0, shown = p ? p.shown : 0;
+    const state = !isUnchecked(qtyText) ? '' : before ? `이미 재고가 ${before}개 있는 상품이에요. 00으로 저장해도 재고는 그대로예요.` : '상품만 등록해요. ‘재고 미파악’으로 표시돼요.';
+    $('#qty-state').textContent = state;
+    $('#qty-state').hidden = !state;
+    const onlyUsual = qtyText !== '' && qty === 0;
+    const label = onlyUsual ? '평소 진열 수 (선택)' : shown ? '진열에 더 놓은 수 (선택)' : '그중 진열한 수 (선택)';
+    let text;
+    if (onlyUsual) text = `추가하는 재고가 0개라 진열은 바뀌지 않아요. 재고가 생기면 ‘채우기’가 이 수까지 채워요.${p && p.usual ? ` 지금은 ${p.usual}개예요. 비워 두면 그대로예요.` : ''}`;
+    else {
+      text = shown ? `지금 진열 ${shown}개에 더해져요. 이번에 추가하는 것 중 진열에 놓은 수만 넣으세요. 비워 두면 모두 보관이에요.`
+        : `나머지는 보관이에요. 비워 두면 모두 보관이에요.${p && p.usual ? '' : ' ‘채우기’도 이 수까지 채워요.'}`;
+      if (n > qty && qtyText !== '') text = `추가할 수량(${qty}개)보다 많이 넣을 수 없어요.`;
+      else if (qty > 0) text += ` 저장하면 총 ${before + qty} · 진열 ${shown + n} · 보관 ${before + qty - shown - n}`;
+    }
+    $('#shown-label').textContent = label;
+    $('#shown-note').textContent = text;
+  }
+  // 00(0을 두 번 이상)은 재고를 아직 모른다는 뜻. 0은 정말 0개. 그래서 수량은 글자 그대로 둔다.
+  const isUnchecked = qty => /^0{2,}$/.test(qty);
+  const cleanName = s => s.trim().replace(/\s+/g, ' ');
 
   /** 입력한 날짜가 맞는지 바로 아래에 보여 준다. 다 입력하기 전에는 틀렸다고 하지 않는다. */
   function checkExpiry(finished) {
@@ -210,8 +252,9 @@
   function keepInputs() {
     const f = $('#confirm'), draft = drafts[tab];
     if (!f || !draft) return;
-    for (const k of ['name', 'expiry', 'barcode', 'qty', 'min']) draft[k] = f.elements[k].value;
+    for (const k of ['name', 'expiry', 'barcode', 'qty', 'min', 'shown']) if (f.elements[k]) draft[k] = f.elements[k].value;
   }
+  const isBlank = d => !['name', 'expiry', 'barcode', 'qty', 'shown', 'category'].some(k => d[k]) && d.min === String(DEFAULT_MIN) && !Object.keys(d.shots).length;
 
   // 다른 상품이 되면 앞 상품에서 고른 품목은 버린다. 등록된 상품은 저장된 품목을 쓴다.
   function setKnown(draft, p) {
@@ -229,7 +272,7 @@
       draft.name = p.name;
       draft.min = String(p.min);
       draft.names = [];
-      draft.notes.name = { text: `등록된 상품이에요. 지금 재고 ${Store.total(p)}개` };
+      draft.notes.name = { text: `등록된 상품이에요. ${p.unchecked ? '재고 미파악' : `지금 재고 ${Store.total(p)}개`}` };
     } else if (wasKnown) { // 다른 상품의 이름이 남지 않게
       draft.name = '';
       draft.min = String(DEFAULT_MIN);
@@ -419,27 +462,32 @@
   async function saveDraft() {
     keepInputs();
     const draft = drafts[tab], incoming = !isStock();
-    const name = draft.name.trim().replace(/\s+/g, ' ');
+    const name = cleanName(draft.name);
     const barcode = Parse.normalizeBarcode(draft.barcode);
     const { date: expiry, error } = checkExpiry(true);
-    const qty = Number(draft.qty), min = Number(draft.min);
+    const qty = Number(draft.qty), min = Number(draft.min), shown = incoming ? 0 : Number(draft.shown), unchecked = !incoming && isUnchecked(draft.qty);
     const stop = (id, msg) => { toast(msg); $(id).focus(); };
 
     if (!name) return stop('#f-name', '과자 이름을 입력해 주세요.');
     if (error) return stop('#f-expiry', error);
     const least = incoming ? 1 : 0; // 기존 재고는 0개(상품 등록만)도 된다
     if (draft.qty === '' || !Number.isInteger(qty) || qty < least || qty > 99999) return stop('#f-qty', `수량을 ${least} 이상으로 입력해 주세요.`);
+    if (!Number.isInteger(shown) || shown < 0 || (qty && shown > qty)) return stop('#f-shown', `진열한 수는 추가할 수량(${qty}개)보다 많을 수 없어요.`);
     if (draft.min === '' || !Number.isInteger(min) || min < 0 || min > 99999) return stop('#f-min', '최소 수량을 0 이상으로 입력해 주세요.');
     if (barcode && !Parse.validBarcode(barcode) && !confirm('바코드 숫자가 맞지 않는 것 같아요. 그대로 저장할까요?')) return;
     if (qty && !expiry && !confirm('유통기한 없이 저장할까요? 임박 알림에 나오지 않아요.')) return;
     if (qty && expiry && expiry < today() && !confirm(`유통기한(${niceDate(expiry)})이 이미 지났어요. 그대로 저장할까요?`)) return;
 
-    await Store.add({ barcode, name, category: draft.category, expiry, qty, min, incoming });
+    const saved = await Store.add({ barcode, name, category: draft.category, expiry, qty, min, incoming, shown, unchecked });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     drafts[tab] = null;
     render();
     window.scrollTo(0, 0);
-    toast(qty ? WORDS[tab].done(name, qty) : `${name} 상품을 등록했어요 (재고 0개)`);
+    toast((qty ? WORDS[tab].done(name, qty, shown)
+      : saved.unchecked ? `${name} 상품만 등록했어요 (재고 미파악${shown ? `, 평소 진열 ${shown}개` : ''})`
+      : unchecked ? `${name}은(는) 이미 재고가 ${Store.total(saved)}개 있어서 재고는 그대로 뒀어요`
+      : `${name} 상품을 등록했어요 (추가한 재고 0개${shown ? `, 평소 진열 ${shown}개` : ''})`)
+      + (saved.ending ? '. 판매 종료 예정이라 부족 목록에는 계속 안 나와요' : ''));
   }
 
   /* ---------- 사진에서 네모 고르기 ---------- */
@@ -518,7 +566,8 @@
     if (!isStock() || screen !== 'list') return;
     view.innerHTML = `<div class="row stock-top"><button class="btn primary" data-act="open-count">재고 실사${n ? `<small>이어서 하기 · ${n}종 입력함</small>` : '<small>남은 개수 세기</small>'}</button>
       <button class="btn" data-act="open-sales">판매 추정<small>몇 개 팔렸나</small></button></div>
-      <button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}">
+      <button class="btn fill-all" data-act="fill-all">전체 진열 완료<small>모든 과자를 보관에서 꺼내 평소 진열 수까지</small></button><div id="fill-result"></div>
+      <button class="btn stock-add" data-act="add-stock">＋ 기존 재고 추가 (입고 아님)${drafts.stock ? `<small>이어서 쓰기 · ${esc(drafts.stock.name) || '이름 없음'}</small>` : ''}</button><input type="search" class="search" id="search" placeholder="이름 또는 바코드 찾기" aria-label="재고 찾기" value="${esc(search)}">
       <p class="hint">1개 팔릴 때마다 <b>진열 −1</b>, 보관에서 꺼내 채우면 <b>채우기</b>를 누르세요. 못 누른 판매는 ‘재고 실사’ 때 계산돼요.</p><div id="list"></div>`;
     await renderStockList();
   }
@@ -530,9 +579,10 @@
   const foldedNow = () => (query() ? foldedInSearch : folded);
 
   async function renderStockList() {
-    const all = await Store.list(), sales = await Store.todaySales();
+    const all = await Store.list(), sales = await Store.todaySales(), filled = await Store.lastFill();
     const list = $('#list');
     if (!list) return;
+    $('#fill-result').innerHTML = filled ? `<div class="sale-undo fill-undo"><span>${niceClock(filled.at)} 전체 진열 · <b>${filled.move}종 ${filled.qty}개</b> 옮김</span><button class="btn" data-act="undo-fill">되돌리기</button></div>` : '';
     const q = query();
     const items = all.filter(p => !q || p.name.replace(/\s/g, '').toLowerCase().includes(q) || p.barcode.includes(q));
     if (!items.length) {
@@ -556,18 +606,19 @@
     const sum = Store.total(p);
     const live = p.batches.filter(b => b.qty > 0);
     const open = openId === p.id;
+    const form = { ...p, ...edits.get(p.id) };
     const id = `data-id="${esc(p.id)}"`;
     return `<section class="card">
       <h3>${esc(p.name)}</h3>
-      <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : '재고 없음'}${sum <= p.min ? ' <span class="bad">부족</span>' : ''}</p>
-      ${splitLine(p)}
+      <p class="hint">${live[0] ? `가장 빠른 기한 ${niceDate(esc(live[0].expiry))} ${dayLabel(live[0].expiry)}` : p.unchecked ? '<span class="ending">재고 미파악</span>' : '재고 없음'}${p.ending ? ' <span class="ending">판매 종료 예정</span>' : isShort(p) ? ' <span class="bad">부족</span>' : ''}</p>
+      ${p.unchecked ? '<p class="hint">재고를 아직 안 셌어요. ‘재고 실사’로 세거나 ‘자세히’에서 총 재고를 넣어 주세요.</p>' : splitLine(p)}
       ${shelfControl(p, id, sales[p.id])}
       <div class="row shelf"><button class="btn" data-act="place" ${id}>진열 수 정하기</button>
-        <button class="btn" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : '자세히'}</button></div>
+        <button class="btn" data-act="toggle" ${id} aria-expanded="${open}">${open ? '접기' : `자세히${edits.has(p.id) ? '<small>저장 안 한 변경 있음</small>' : ''}`}</button></div>
       ${open ? `<div class="detail">
         <div class="batch"><b>총 재고 바로잡기</b>
           <p class="hint">기록이 틀렸을 때만 고치세요. 판매로 세지 않아요. 보관이 바뀌고, 줄이면 유통기한이 빠른 것부터 빠져요.</p>
-          <div class="qty">${qtyControl('total', id, sum, '총 재고')}</div></div>
+          <div class="qty">${qtyControl('total', id, p.unchecked ? '' : sum, '총 재고')}</div></div>
         ${p.batches.map(b => {
           const ids = `${id} data-batch="${esc(b.id)}"`;
           return `<div class="batch"><b>${niceDate(esc(b.expiry))}</b> ${dayLabel(b.expiry)}
@@ -575,10 +626,12 @@
             <button class="btn danger" data-act="del-batch" ${ids}>삭제</button></div>${discardControl(p.id, b)}</div>`;
         }).join('')}
         <p class="hint">버린 과자는 ‘폐기’로 남겨 주세요. ‘삭제’는 잘못 등록한 것을 지울 때 써요.</p>
-        <form data-form="product" ${id} class="batch">
-          <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(p.name)}"></label></div>
-          <div class="field"><b>품목</b>${categoryPicker(p.category)}</div>
-          <div class="field"><label>최소 수량<input type="number" name="min" inputmode="numeric" min="0" step="1" value="${p.min}"></label></div>
+        <div class="batch"><button class="btn" data-act="ending" data-on="${p.ending ? '' : '1'}" ${id}>${p.ending ? '판매 종료 예정 취소<small>부족 목록에 다시 나와요</small>' : '판매 종료 예정으로 표시<small>재고가 떨어져도 부족 목록에 안 나와요</small>'}</button></div>
+        <form data-form="product" ${id}${edits.has(p.id) && edits.get(p.id).category ? ` data-category="${form.category}"` : ''} class="batch">
+          ${edits.has(p.id) ? '<p class="warn">아직 저장하지 않은 변경이 있어요. ‘변경 저장’을 눌러 주세요. ‘접기’를 누르면 지워져요.</p>' : ''}
+          <div class="field"><label>이름<input type="text" name="name" maxlength="60" value="${esc(form.name)}"></label></div>
+          <div class="field"><b>품목</b>${categoryPicker(form.category)}</div>
+          <div class="field"><label>최소 수량<input type="number" name="min" inputmode="numeric" min="0" step="1" value="${esc(form.min)}"></label></div>
           <p class="hint">바코드 ${esc(p.barcode) || '없음'}</p>
           <div class="row"><button class="btn danger" type="button" data-act="del-product" ${id}>과자 삭제</button><button class="btn primary">변경 저장</button></div>
         </form></div>` : ''}
@@ -620,7 +673,8 @@
 
   const backButton = '<button class="btn" data-act="stock-back">재고 목록으로 돌아가기</button>';
   const niceDay = ms => { const d = new Date(ms); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
-  const niceTime = ms => { const d = new Date(ms); return `${niceDay(ms)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const niceTime = ms => `${niceDay(ms)} ${niceClock(ms)}`;
+  const niceClock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const sumBy = (items, f) => items.reduce((s, x) => s + f(x), 0);
 
   async function renderCount() {
@@ -649,19 +703,19 @@
     const row = (key, label, record) => `<div class="qty"><b>${label}</b><button data-act="count-step" data-step="-1" aria-label="${name} ${label} 1개 빼기">−</button>
         <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" data-count="${key}" placeholder="${record}" value="${c && c[key] !== null ? c[key] : ''}" aria-label="${name} ${label} 개수">
         <button data-act="count-step" data-step="1" aria-label="${name} ${label} 1개 더하기">+</button></div>`;
-    return `<section class="card count" data-id="${esc(p.id)}" data-system="${Store.total(p)}" data-shown="${p.shown}">
+    return `<section class="card count" data-id="${esc(p.id)}" data-system="${Store.total(p)}" data-shown="${p.shown}"${p.unchecked ? ' data-unchecked="1"' : ''}>
       <h3>${name}</h3>
-      <p class="hint">기록 총 <b>${Store.total(p)}개</b> · ${p.countedAt ? `지난 실사 ${niceDay(p.countedAt)}` : '실사한 적 없음'}</p>
+      <p class="hint">${p.unchecked ? '재고 미파악' : `기록 총 <b>${Store.total(p)}개</b>`} · ${p.countedAt ? `지난 실사 ${niceDay(p.countedAt)}` : '실사한 적 없음'}</p>
       ${row('shown', '진열', p.shown)}${row('back', '보관', backOf(p))}
       <div class="count-state">${countState(recordOf(p), c)}</div></section>`;
   }
-  const recordOf = p => ({ system: Store.total(p), shown: p.shown });
+  const recordOf = p => ({ system: Store.total(p), shown: p.shown, unchecked: p.unchecked });
 
   /** 카드 아래의 설명과 단추. now는 지금 기록 { system, shown } */
   function countState(now, c) {
     const btn = (act, text) => `<button class="btn count-btn" data-act="${act}">${text}</button>`;
     const say = (cls, text) => `<p class="count-note ${cls}">${text}</p>`;
-    if (!c) return say('hint', '아직 안 셌어요') + btn('count-same', '둘 다 그대로');
+    if (!c) return say('hint', '아직 안 셌어요') + btn('count-same', now.unchecked ? '둘 다 0개' : '둘 다 그대로');
     if (c.changed) {
       const diff = (label, a, b) => (a === b ? '' : ` ${label} ${a}개 → ${b}개`);
       return say('bad', `센 뒤에 재고 기록이 바뀌었어요 (${(diff('총', c.system, now.system) + diff('진열', c.systemShown, now.shown)).trim()}). 다시 세어 보고, 넣은 개수가 맞으면 ‘맞아요’를 눌러 주세요.`) + btn('count-keep', '맞아요');
@@ -685,7 +739,7 @@
   /** 입력칸의 개수를 바로 저장해 두고 설명만 다시 그린다 (키보드가 닫히지 않게 입력칸은 그대로 둔다) */
   async function saveCounted(card) {
     const value = key => { const v = countInput(card, key).value; return v === '' ? null : Number(v); };
-    const now = { system: Number(card.dataset.system), shown: Number(card.dataset.shown) };
+    const now = { system: Number(card.dataset.system), shown: Number(card.dataset.shown), unchecked: Boolean(card.dataset.unchecked) };
     const c = { shown: value('shown'), back: value('back') };
     await Store.setCount(card.dataset.id, { ...c, system: now.system, systemShown: now.shown });
     card.querySelector('.count-state').innerHTML = countState(now, c.shown === null && c.back === null ? null : c);
@@ -806,20 +860,25 @@
 
   /* ---------- 부족 / 유통기한 ---------- */
 
-  const shortItems = products => products.filter(p => Store.total(p) <= p.min);
+  const isShort = p => !p.ending && !p.unchecked && Store.total(p) <= p.min;
+  const shortItems = products => products.filter(isShort);
   const soonBatches = products => products
     .flatMap(p => p.batches.map(b => ({ name: p.name, productId: p.id, ...b })))
     .filter(b => b.qty > 0 && b.expiry && Parse.daysUntil(b.expiry, today()) <= SOON_DAYS)
     .sort((a, b) => a.expiry.localeCompare(b.expiry));
 
   async function renderShort() {
-    const items = shortItems(await Store.list());
+    const all = await Store.list(), items = shortItems(all), ending = all.filter(p => p.ending);
     if (tab !== 'short') return;
-    if (!items.length) { view.innerHTML = '<p class="hint">부족한 과자가 없어요.</p>'; return; }
+    const row = (p, on, text) => `<div class="line"><span>${esc(p.name)}<small>${p.unchecked ? '재고 미파악' : `${Store.total(p)}개 남음`}</small></span><button class="btn" data-act="ending" data-on="${on}" data-id="${esc(p.id)}" aria-label="${esc(p.name)} ${text}">${text}</button></div>`;
+    const open = $('#excluded') && $('#excluded').open;
+    const excluded = ending.length ? `<section class="card"><details id="excluded"${open ? ' open' : ''}><summary>제외한 상품 ${ending.length}종 (판매 종료 예정)</summary>${ending.map(p => row(p, '', '다시 알림')).join('')}</details></section>` : '';
+    if (!items.length) { view.innerHTML = `<p class="hint">부족한 과자가 없어요.</p>${excluded}`; return; }
     const [, m, d] = today().split('-').map(Number);
     const text = `[과자 재고 부족] ${m}월 ${d}일` + grouped(items).map(g => `\n\n■ ${g.name}\n`
       + g.items.map(p => `- ${p.name}: ${Store.total(p)}개 남음 (최소 ${p.min}개)`).join('\n')).join('');
-    view.innerHTML = `<pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>`;
+    view.innerHTML = `<pre id="short-text">${esc(text)}</pre><button class="btn big primary" data-act="copy">복사</button>
+      <section class="card"><h2>부족 목록에서 제외</h2><p class="hint">남은 재고만 팔고 그만둘 과자는 ‘제외’를 누르세요. 판매 종료 예정으로 표시되고, 재고는 그대로예요.</p>${items.map(p => row(p, '1', '제외')).join('')}</section>${excluded}`;
   }
 
   async function renderExpiry() {
@@ -881,7 +940,8 @@
   const actions = {
     scan: onScan,
     manual() { job++; drafts[tab] = newDraft(); render(); },
-    'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { drafts[tab] = null; render(); } },
+    async 'resume-draft'() { parked = false; await render(); window.scrollTo(0, 0); },
+    'cancel-draft'() { if (confirm('입력한 내용을 지울까요?')) { drafts[tab] = null; parked = false; render(); } },
     'add-stock': () => go('add'),
     'stock-back': () => go('list'),
     'open-count': () => go('count'),
@@ -942,7 +1002,7 @@
     },
     async discard(b) { discarding = b.dataset.batch; await refreshStock(); },
     async 'discard-cancel'() { discarding = ''; await refreshStock(); },
-    'pick-name'(b) { $('#f-name').value = b.dataset.name; return suggestCategory(); },
+    'pick-name'(b) { $('#f-name').value = b.dataset.name; explainShown(); return suggestCategory(); },
     filter(b) {
       filter = b.dataset.category;
       foldedNow().delete(filter); // 접어 둔 품목을 고르면 펼쳐서 보여 준다
@@ -955,7 +1015,12 @@
     },
     'crop-name': () => onCrop('name'),
     'crop-date': () => onCrop('date'),
-    async toggle(b) { openId = openId === b.dataset.id ? null : b.dataset.id; await renderStockList(); },
+    async toggle(b) {
+      const id = b.dataset.id;
+      if (openId === id) edits.delete(id);
+      openId = openId === id ? null : id;
+      await renderStockList();
+    },
     async sell(b) {
       if (!await Store.sell(b.dataset.id)) toast('진열된 것이 없어요. 먼저 채우기를 눌러 주세요.');
       await refreshStock();
@@ -969,6 +1034,32 @@
       const n = await Store.fill(b.dataset.id);
       await refreshStock();
       toast(n ? `보관에서 ${n}개를 진열로 옮겼어요. 총 재고는 그대로예요.` : '보관에서 옮길 것이 없어요.');
+    },
+    async 'fill-all'() {
+      const plan = await Store.fillPlan();
+      const howTo = '각 과자의 ‘진열 수 정하기’에서 정하면 다음부터 채워져요.';
+      if (!plan.move) {
+        return toast('지금 채울 것이 없어요.' + (plan.full ? ` ${plan.full}종은 이미 다 찼어요.` : '') + (plan.empty ? ` ${plan.empty}종은 보관이 없어요.` : '')
+          + (plan.unset ? ` ${plan.unset}종은 평소 진열 수를 안 정했어요. ${howTo}` : ''));
+      }
+      if (!confirm([
+        `보관에서 ${plan.move}종 ${plan.qty}개를 꺼내 진열을 채울까요?`,
+        '총 재고는 그대로이고 판매로 세지 않아요.',
+        search || filter ? '지금 안 보이는 과자도 모두 채워요.' : '',
+        plan.partial ? `· ${plan.partial}종은 보관이 모자라 있는 만큼만 채워요` : '',
+        plan.empty ? `· ${plan.empty}종은 보관이 없어 못 채워요` : '',
+        plan.full ? `· ${plan.full}종은 이미 다 찼어요` : '',
+        plan.unset ? `· ${plan.unset}종은 평소 진열 수를 안 정해서 건너뛰어요. ${howTo}` : '',
+        plan.recount ? `· 입력하던 실사 ${plan.recount}종은 진열 기록이 바뀌어 다시 확인해야 해요` : '',
+      ].filter(Boolean).join('\n'))) return;
+      const r = await Store.fillAll();
+      await refreshStock();
+      toast(`${r.move}종 ${r.qty}개를 진열로 옮겼어요.${plan.partial + plan.empty ? ` ${plan.partial + plan.empty}종은 보관이 모자라 다 못 채웠어요.` : ''}${plan.unset ? ` ${plan.unset}종은 평소 진열 수가 없어 건너뛰었어요.` : ''}`);
+    },
+    async 'undo-fill'() {
+      const r = await Store.undoFill();
+      await refreshStock();
+      toast(r.move ? `${r.move}종을 전체 진열 전으로 되돌렸어요.${r.kept ? ` 그 뒤에 수량이 바뀐 ${r.kept}종은 그대로 뒀어요.` : ''}` : '지금은 되돌릴 수 없어요.');
     },
     async place(b) {
       placing = placing === b.dataset.id ? '' : b.dataset.id;
@@ -993,9 +1084,16 @@
       await Store.removeBatch(b.dataset.id, b.dataset.batch);
       await refreshStock();
     },
+    async ending(b) {
+      const on = Boolean(b.dataset.on);
+      await Store.setEnding(b.dataset.id, on);
+      if (tab === 'short') { await renderShort(); updateBadges(); } else await refreshStock();
+      toast(on ? '판매 종료 예정으로 표시했어요. 부족 목록에 나오지 않아요.' : '판매 종료 예정을 취소했어요. 부족하면 다시 알려 드려요.');
+    },
     async 'del-product'(b) {
       if (!confirm('이 과자를 재고에서 완전히 삭제할까요?')) return;
       await Store.removeProduct(b.dataset.id);
+      edits.delete(b.dataset.id);
       openId = null;
       await refreshStock();
     },
@@ -1009,9 +1107,25 @@
     if (e.target.name === 'category') {
       const f = e.target.form;
       if (f.id === 'confirm') drafts[tab].category = e.target.value;
-      else f.dataset.category = e.target.value;
+      else { f.dataset.category = e.target.value; keepEdit(f); }
     }
   }));
+
+  function keepEdit(f) {
+    edits.set(f.dataset.id, { name: f.elements.name.value, min: f.elements.min.value, ...(f.dataset.category && { category: f.dataset.category }) });
+  }
+
+  /** ‘자세히’의 수량 칸에 직접 쓴 값을 저장한다. 잘못된 값이면 false */
+  async function saveQty(t) {
+    const n = Number(t.value);
+    if (t.value === '' || !Number.isInteger(n) || n < 0 || n > 99999) {
+      toast('수량은 0 이상의 숫자로 입력해 주세요.');
+      return false;
+    }
+    if (t.dataset.change === 'total') await Store.setTotal(t.dataset.id, n);
+    else await Store.setBatchQty(t.dataset.id, t.dataset.batch, n);
+    return true;
+  }
 
   // toggle은 위로 전달되지 않으므로 내려올 때 받는다
   view.addEventListener('toggle', e => {
@@ -1026,10 +1140,9 @@
       t.value = '';
       if (file) await ({ photo: onPhoto, barcode: onBarcodePhoto }[t.dataset.file] || (f => onCloseUp(t.dataset.file, f)))(file);
     } else if (t.dataset.change) {
-      const n = Number(t.value);
-      if (t.value === '' || !Number.isInteger(n) || n < 0 || n > 99999) toast('수량은 0 이상의 숫자로 입력해 주세요.');
-      else if (t.dataset.change === 'total') await Store.setTotal(t.dataset.id, n);
-      else await Store.setBatchQty(t.dataset.id, t.dataset.batch, n);
+      await saveQty(t);
+      // 숫자를 쓰고 바로 다른 단추를 누른 것일 수 있다. 그 단추가 눌린 다음에 다시 그린다.
+      await new Promise(r => setTimeout(r, 0));
       await refreshStock();
     } else if (t.id === 'f-barcode') {
       const code = Parse.normalizeBarcode(t.value);
@@ -1043,6 +1156,7 @@
         toast(`등록된 상품이에요: ${p.name}`);
       } else if (draft.known) f.elements.name.value = '';
       setKnown(draft, p);
+      explainShown();
       await suggestCategory();
     } else if (t.id === 'f-expiry') checkExpiry(true);
   }));
@@ -1059,6 +1173,9 @@
       foldedInSearch.clear();
       await renderStockList();
     }
+    if (e.target.id === 'f-shown' || (e.target.id === 'f-qty' && isStock())) e.target.value = e.target.value.replace(/\D/g, '');
+    if (['f-name', 'f-barcode', 'f-qty', 'f-shown'].includes(e.target.id)) explainShown();
+    if (e.target.form && e.target.form.dataset.form === 'product') keepEdit(e.target.form);
     if (e.target.id === 'f-name') await suggestCategory();
     if (e.target.id === 'f-expiry') typeExpiry(e);
   }));
@@ -1086,19 +1203,38 @@
     }
     const name = f.elements.name.value.trim(), min = Number(f.elements.min.value);
     if (!name || f.elements.min.value === '' || !Number.isInteger(min) || min < 0) return toast('이름과 최소 수량을 확인해 주세요.');
+    // 수량 칸에 쓴 값이 아직 저장되지 않았으면 같이 저장한다
+    for (const t of f.closest('.detail').querySelectorAll('[data-change]')) if (t.value !== t.defaultValue && !await saveQty(t)) return;
     const category = async () => ((await Store.list()).find(p => p.id === f.dataset.id) || {}).category;
     const before = await category();
     await Store.updateProduct(f.dataset.id, { name, min, category: f.dataset.category });
     const after = await category();
     if (after !== before) folded.delete(after); // 옮겨 간 품목이 접혀 있으면 펼친다
+    edits.delete(f.dataset.id);
+    openId = null;
+    discarding = '';
     await refreshStock();
+    // 펼친 부분이 없어져 화면이 밀리므로, 고친 과자가 보이게 한다
+    const card = view.querySelector(`[data-act=toggle][data-id="${f.dataset.id}"]`);
+    if (card) card.closest('.card').scrollIntoView({ block: 'nearest' });
     toast(after !== before ? `‘${after}’ 품목으로 옮겼어요` : '변경했어요');
   }));
+
+  /** 이미 열린 탭을 다시 누르면 그 탭의 첫 화면으로. 쓰던 내용은 버리지 않고 이어서 쓸 수 있게 둔다. */
+  function goHome() {
+    if (drafts[tab] && isBlank(drafts[tab])) drafts[tab] = null;
+    if (tab === 'receive') parked = Boolean(drafts.receive);
+    if (tab === 'stock') {
+      screen = 'list';
+      openId = null;
+    }
+  }
 
   $('#tabs').addEventListener('click', guard(async e => {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
     keepInputs();
+    if (b.dataset.tab === tab) goHome();
     tab = b.dataset.tab;
     discarding = placing = '';
     await render();

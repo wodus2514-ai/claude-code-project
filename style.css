@@ -129,3 +129,8 @@ summary{min-height:48px;cursor:pointer}
 .place-box .hint{margin-top:8px}
 .check{display:flex;align-items:center;gap:10px;min-height:48px;margin-bottom:8px}
 .check input{flex:none;width:24px;height:24px;min-height:0;margin:0}
+
+.fill-all{margin-bottom:8px}
+.fill-undo{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+#list .card{scroll-margin:12px 0 calc(76px + env(safe-area-inset-bottom))}
+.ending{display:inline-block;padding:0 8px;border:1px solid var(--line);border-radius:8px;color:var(--sub);font-size:14px;font-weight:600}
