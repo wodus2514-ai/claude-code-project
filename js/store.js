@@ -8,12 +8,15 @@
  *   usual은 평소 진열하는 수. ‘채우기’가 이 수까지 채운다. 둘 다 없는 예전 상품은 0으로 본다.
  *   ending이 true면 판매 종료 예정: 재고가 떨어지면 그만 파는 상품이라 부족 목록에서 뺀다. 입고해도 풀리지 않는다.
  *   unchecked가 true면 재고 미파악: 상품만 등록하고 아직 안 셌다. 총 재고가 0일 때만 있고, 부족으로 보지 않는다. 재고를 넣거나 세면 없어진다.
+ *   묶음의 note는 수량 없이 유통기한만 적어 둔 것: 'unknown'은 수량 미파악(임박 목록에 나온다), 'zero'는 정말 0개(카드에만 나온다).
+ *     qty가 0일 때만 있고, 수량이 들어오면 없어진다. 총 재고에는 더하지 않는다.
  *   category가 없는 예전 상품은 읽을 때 이름으로 짐작한다 (category.js)
  *   countedAt은 마지막 재고 실사 시각(밀리초). 실사한 적이 없으면 없다.
  * 입고 기록: incoming [{ id, productId, name, qty, expiry, at(밀리초) }] — 오늘 것만 남긴다.
  * 판매·실사·폐기 기록: log, 오래된 것부터. LOG_DAYS가 지나면 지운다. 취소한 기록은 undone(밀리초)이 붙고 계산에서 빠진다.
  *   실사 { id, type: 'count', at, items: [{ productId, name, system, counted, prevAt, moves }], same: [{ productId, prevAt }] }
  *     실사 전에 재고 미파악이었으면 items와 same에 unchecked: true를 둔다 (취소할 때 되살린다)
+ *     실사 전에 수량 없이 적어 둔 유통기한은 notes: { 묶음id: note }에 둔다 (취소할 때 되살린다)
  *     system은 실사 전 기록, counted는 센 개수, prevAt은 그 상품의 지난 실사 시각. 개수가 맞은 상품은 same에만 둔다.
  *     shownFrom, shownTo는 실사 전과 후의 진열 수. 총 개수는 맞고 진열만 달라도 items에 둔다 (moves는 빈 배열).
  *     moves [{ batchId, expiry, qty }]는 묶음마다 더하거나(+) 뺀(-) 수량. 취소할 때 거꾸로 적용한다.
@@ -41,8 +44,25 @@
     p.shown = Math.min(int(p.shown), total(p));
     p.usual = int(p.usual);
     if (total(p)) delete p.unchecked;
+    for (const b of p.batches) if (b.qty > 0) delete b.note;
     return p;
   };
+
+  const unknownDates = p => p.batches.filter(b => !b.qty && b.note === 'unknown');
+  /** 수량 없이 적어 둔 유통기한을 모두 수량 미파악(unknown)이나 0개(zero)로 바꾼다 */
+  const markDates = (p, note) => { for (const b of p.batches) if (!b.qty && b.note) b.note = note; };
+
+  /** 유통기한 하나를 넣는다. 같은 유통기한이 있으면 거기에 더한다. 수량이 0이면 날짜만 남긴다(총 재고는 그대로). */
+  function putDate(p, { expiry, qty, unknown }) {
+    let b = p.batches.find(x => x.expiry === expiry);
+    if (!b) {
+      if (!qty && !expiry) return;
+      p.batches.push(b = { id: newId(), expiry, qty: 0 });
+    }
+    b.qty = int(b.qty + qty);
+    if (!b.qty && expiry) b.note = unknown ? 'unknown' : 'zero';
+    sortBatches(p);
+  }
 
   const dayOf = ms => new Date(ms).toDateString(); // 휴대폰 시간 기준 날짜
   const isToday = e => dayOf(e.at) === dayOf(Date.now());
@@ -101,9 +121,10 @@
     return moves;
   }
 
-  /** n개를 남아 있는 가장 빠른 묶음에 더한다 */
+  /** n개를 남아 있는 가장 빠른 묶음에 더한다. 남은 것이 없으면 날짜만 적어 둔 유통기한 중 가장 빠른 것에. */
   function putIn(p, n) {
-    let b = p.batches.find(x => x.qty > 0) || p.batches[p.batches.length - 1];
+    sortBatches(p);
+    let b = p.batches.find(x => x.qty > 0) || unknownDates(p)[0] || p.batches.find(x => x.note) || p.batches[p.batches.length - 1];
     if (!b) p.batches.push(b = { id: newId(), expiry: '', qty: 0 });
     b.qty += n;
     return [{ batchId: b.id, expiry: b.expiry, qty: n }];
@@ -192,13 +213,22 @@
 
     /**
      * 재고에 더한다. 같은 바코드(없으면 같은 이름)는 기존 상품에, 같은 유통기한은 기존 묶음에 더한다.
+     * dates는 [{ expiry, qty, unknown }]. 유통기한마다 하나씩이고, 같은 날짜는 합친다. unknown이면 수량을 모르고 날짜만 안다.
+     *   수량이 0이어도 유통기한은 남긴다.
      * incoming이 true면 입고(오늘 입고 목록에 남음), false면 원래 있던 재고 등록(목록에 남지 않음)
      * category는 직접 고른 품목. 비어 있으면 저장된 품목을 그대로 두고, 그것도 없으면 이름으로 짐작한다.
-     * shown은 이번에 더하는 것 중 바로 진열한 수(나머지는 보관). 진열이 그만큼 늘고, 평소 진열 수도 그보다 적으면 늘린다.
+     * shown은 이번에 더하는 것(모두 더한 수) 중 바로 진열한 수(나머지는 보관). 진열이 그만큼 늘고, 평소 진열 수도 그보다 적으면 늘린다.
      *   더하는 수가 0이면 진열할 것이 없으므로 평소 진열 수만 그 수로 정한다.
-     * unchecked면 상품만 등록한다(재고 미파악). 이미 재고가 있는 상품이면 재고도 표시도 그대로 둔다.
+     * 더하는 수가 0이고 unknown인 것이 있으면 상품만 등록한다(재고 미파악). 이미 재고가 있는 상품이면 재고도 표시도 그대로 둔다.
      */
-    async add({ barcode, name, category, expiry, qty, min, incoming, shown = 0, unchecked = false }) {
+    async add({ barcode, name, category, dates, min, incoming, shown = 0 }) {
+      const merged = new Map();
+      for (const d of dates) {
+        const m = merged.get(d.expiry) || { expiry: d.expiry, qty: 0, unknown: false };
+        merged.set(d.expiry, { ...m, qty: int(m.qty + int(d.qty)), unknown: m.unknown || Boolean(d.unknown) });
+      }
+      const rows = [...merged.values()].sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
+      const qty = int(rows.reduce((s, d) => s + d.qty, 0));
       const data = readAll(), { products } = data;
       let p = findMatch(products, barcode, name);
       if (!p) {
@@ -209,21 +239,22 @@
       p.name = name;
       p.min = int(min);
       p.category = category || Category.of(p);
-      p.batches = p.batches.filter(b => b.qty > 0);
-      const same = p.batches.find(b => b.expiry === expiry);
-      if (same) same.qty = int(same.qty + int(qty));
-      else if (int(qty) > 0) p.batches.push({ id: newId(), expiry, qty: int(qty) });
-      sortBatches(p);
-      if (unchecked && !int(qty) && !total(p)) p.unchecked = true;
-      else delete p.unchecked;
+      p.batches = p.batches.filter(b => b.qty > 0 || b.note);
+      for (const d of rows) putDate(p, d);
+      delete p.unchecked;
+      if (!total(p)) {
+        if (rows.some(d => d.unknown)) p.unchecked = true;
+        markDates(p, p.unchecked ? 'unknown' : 'zero'); // 0과 00은 상품 전체에 대한 말이다
+      }
       if (int(shown)) {
         settle(p);
-        if (int(qty)) {
-          p.shown += Math.min(int(shown), int(qty));
+        if (qty) {
+          p.shown += Math.min(int(shown), qty);
           p.usual = Math.max(p.usual, p.shown);
         } else p.usual = int(shown);
       }
-      if (incoming) data.incoming.push({ id: newId(), productId: p.id, name, qty: int(qty), expiry, at: Date.now() });
+      const at = Date.now(); // 한 번에 입고한 것은 시각이 같다
+      if (incoming) for (const d of rows) data.incoming.push({ id: newId(), productId: p.id, name, qty: d.qty, expiry: d.expiry, at });
       write(data);
       return withCategory(p);
     },
@@ -251,6 +282,7 @@
         if (diff > 0) putIn(p, diff);
         else takeOut(p, -diff);
         delete p.unchecked; // 0으로 맞췄으면 정말 0개다
+        if (!total(p)) markDates(p, 'zero');
       });
     },
 
@@ -376,8 +408,42 @@
         const b = p.batches.find(x => x.id === batchId);
         if (!b) return;
         b.qty = int(qty);
-        delete p.unchecked;
+        if (b.note) b.note = 'zero';
+        if (!unknownDates(p).length) delete p.unchecked; // 수량을 모르는 날짜가 더 있으면 아직 미파악
       });
+    },
+
+    /** 등록된 상품에 유통기한을 더 적는다. unknown이면 수량은 모르고 날짜만. 재고가 없던 상품이면 재고 미파악이 된다. */
+    async addDate(id, { expiry, qty, unknown }) {
+      return change(id, p => {
+        putDate(p, { expiry, qty: int(qty), unknown });
+        if (unknown && !total(p)) p.unchecked = true;
+        else if (!unknownDates(p).length) delete p.unchecked;
+      });
+    },
+
+    /** 묶음의 유통기한을 고친다. 같은 날짜의 묶음이 이미 있으면 합친다. 총 재고와 진열은 그대로다. */
+    async setBatchExpiry(id, batchId, expiry) {
+      const data = readAll(), p = data.products.find(x => x.id === id);
+      const b = p && p.batches.find(x => x.id === batchId);
+      if (!b || b.expiry === expiry) return;
+      const before = b.expiry, to = p.batches.find(x => x !== b && x.expiry === expiry) || b;
+      if (to !== b) {
+        to.qty = int(to.qty + b.qty);
+        if (!to.qty && (b.note || to.note)) to.note = [b.note, to.note].includes('unknown') ? 'unknown' : 'zero';
+        p.batches = p.batches.filter(x => x !== b);
+      }
+      to.expiry = expiry;
+      sortBatches(p);
+      // 오늘 입고 목록과, 나중에 취소할 때 쓰는 기록도 고친 날짜를 따른다
+      for (const e of data.incoming) if (e.productId === id && e.expiry === before) e.expiry = expiry;
+      for (const e of data.log) {
+        for (const x of e.type === 'count' ? [...e.items, ...e.same] : [e]) {
+          for (const m of x.moves || []) if (m.batchId === batchId) Object.assign(m, { batchId: to.id, expiry });
+          if (x.notes && x.notes[batchId]) x.notes[to.id] = x.notes[batchId];
+        }
+      }
+      write(data);
     },
 
     async removeBatch(id, batchId) {
@@ -428,7 +494,8 @@
       for (const p of data.products) {
         const c = d.items[p.id];
         if (!c) continue;
-        const system = total(p), prevAt = p.countedAt || 0, was = p.unchecked ? { unchecked: true } : {};
+        const system = total(p), prevAt = p.countedAt || 0, notes = Object.fromEntries(p.batches.filter(b => b.note).map(b => [b.id, b.note]));
+        const was = { ...(p.unchecked && { unchecked: true }), ...(Object.keys(notes).length && { notes }) };
         if (stale(c, p) || !counted(c)) {
           left[p.id] = c;
           if (stale(c, p)) skipped++;
@@ -445,6 +512,7 @@
         }
         p.countedAt = at;
         delete p.unchecked;
+        if (!total(p)) markDates(p, 'zero');
       }
       const saved = entry.items.length + entry.same.length;
       if (saved) {
@@ -491,6 +559,7 @@
         if (x.moves) reverse(p, x.moves);
         if (x.shownFrom !== undefined) p.shown = Math.max(0, p.shown + x.shownFrom - x.shownTo);
         if (e.type === 'count' && p.countedAt === e.at) p.countedAt = x.prevAt;
+        for (const b of p.batches) if (!b.qty && x.notes && x.notes[b.id]) b.note = x.notes[b.id];
         if (x.unchecked) p.unchecked = true; // 재고가 남아 있으면 settle이 지운다
       }
       e.undone = Date.now();

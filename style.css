@@ -38,9 +38,9 @@ input[type=text],input[type=number],input[type=search]{width:100%;padding:10px 1
 .search{margin-bottom:12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
 #tabs{position:fixed;inset:auto 0 0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-#tabs button{flex:1;min-height:60px;border:0;border-radius:0;background:none;color:var(--sub);font-weight:600;font-size:16px;padding:0 2px;white-space:nowrap}
+#tabs button{position:relative;flex:1 1 0;min-width:0;min-height:60px;border:0;border-radius:0;background:none;color:var(--sub);font-weight:600;font-size:16px;padding:0 2px;white-space:nowrap}
 #tabs button[aria-current]{color:var(--main);box-shadow:inset 0 3px var(--main)}
-.badge{display:inline-block;min-width:20px;margin-left:3px;padding:0 5px;border-radius:11px;background:var(--bad);color:#fff;font-size:13px;line-height:22px}
+.badge{position:absolute;top:4px;right:max(2px,calc(50% - 32px));min-width:20px;padding:0 5px;border-radius:11px;background:var(--bad);color:#fff;font-size:13px;line-height:18px}
 .overlay{position:fixed;inset:0;z-index:10;background:rgba(28,25,23,.75);display:flex;flex-direction:column;align-items:center;justify-content:center}
 .panel{background:#fff;border-radius:14px;padding:24px;width:calc(100% - 40px);max-width:360px}
 progress{width:100%;margin-bottom:8px}
@@ -134,3 +134,23 @@ summary{min-height:48px;cursor:pointer}
 .fill-undo{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 #list .card{scroll-margin:12px 0 calc(76px + env(safe-area-inset-bottom))}
 .ending{display:inline-block;padding:0 8px;border:1px solid var(--line);border-radius:8px;color:var(--sub);font-size:14px;font-weight:600}
+
+/* 유통기한 여러 개 */
+.date-row.many{border:2px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.date-row.many>.field:last-child{margin-bottom:0}
+.date-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.date-head .btn{width:auto;font-size:16px}
+.add-row{border:2px dashed var(--main);color:var(--main)}
+#qty-total{font-weight:600}
+.place-box label+p{margin-top:8px}
+
+/* 현황 */
+.part{margin-bottom:20px}
+.part>summary{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 12px;margin-bottom:8px;border-radius:10px;background:#e2e8df;color:var(--main);font-size:19px;font-weight:700;list-style:none}
+.part>summary::-webkit-details-marker{display:none}
+.part>summary .count{margin-left:auto;color:var(--ink);font-size:16px;font-weight:600}
+.part>summary::after{content:"";width:9px;height:9px;margin:0 4px;border:solid var(--main);border-width:0 3px 3px 0;transform:rotate(-45deg)}
+.part[open]>summary::after{transform:translateY(-3px) rotate(45deg)}
+.part .line:first-child{border-top:0}
+.part>.btn{margin-bottom:12px}
+@media (max-width:380px){#tabs button{font-size:14px}}
